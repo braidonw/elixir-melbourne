@@ -78,6 +78,10 @@ The email sent the day before an Event to Members who RSVPed Going or Maybe. Mem
 A presentation given at an Event by one or more Speakers. Talks are what the archive lists.
 _Avoid_: Presentation, session, lightning talk (as a separate type)
 
+**Proposal**:
+A Member's offer to give a Talk, private to its author and Co-hosts. It is Submitted, Accepted, Scheduled, Declined or Withdrawn. Scheduling turns it into a Talk at an Event.
+_Avoid_: CFP, submission, pitch
+
 **Speaker**:
 A person giving a Talk. Either a linked Member or a guest entered by a Co-host with a name and optional links. A Member who leaves becomes a guest Speaker under their name.
 _Avoid_: Presenter
