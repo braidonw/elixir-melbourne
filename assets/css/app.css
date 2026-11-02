@@ -1,0 +1,94 @@
+/* See the Tailwind configuration guide for advanced usage
+   https://tailwindcss.com/docs/configuration */
+
+@import "tailwindcss" source(none);
+@import "phoenix-colocated/elixir_melbourne/colocated.css";
+@source "../css";
+@source "../js";
+@source "../../lib/elixir_melbourne_web";
+/* Required for Tailwind to automatically pick up changes in colocated CSS files in dev */
+@source "../../_build/dev/phoenix-colocated/elixir_melbourne/*/";
+
+/* A Tailwind plugin that makes "hero-#{ICON}" classes available.
+   The heroicons installation itself is managed by your mix.exs */
+@plugin "../vendor/heroicons";
+
+/* daisyUI Tailwind Plugin. You can update this file by fetching the latest version with:
+   curl -sLO https://github.com/saadeghi/daisyui/releases/latest/download/daisyui.js
+   Make sure to look at the daisyUI changelog: https://daisyui.com/docs/changelog/ */
+@plugin "../vendor/daisyui" {
+  themes: false;
+}
+
+@plugin "../vendor/daisyui-theme" {
+  name: "elixir-melbourne";
+  default: true;
+  prefersdark: false;
+  color-scheme: "light";
+  --color-base-100: #fffbf7;
+  --color-base-200: #f1eafb;
+  --color-base-300: #ede4f5;
+  --color-base-content: #1f1530;
+  --color-primary: #5b2e91;
+  --color-primary-content: #ffffff;
+  --color-secondary: #3e1d66;
+  --color-secondary-content: #ffffff;
+  --color-accent: #f2a65a;
+  --color-accent-content: #1f1530;
+  --color-neutral: #1f1530;
+  --color-neutral-content: #ffffff;
+  --color-info: oklch(62% 0.214 259.815);
+  --color-info-content: oklch(97% 0.014 254.604);
+  --color-success: oklch(70% 0.14 182.503);
+  --color-success-content: oklch(98% 0.014 180.72);
+  --color-warning: oklch(66% 0.179 58.318);
+  --color-warning-content: oklch(98% 0.022 95.277);
+  --color-error: oklch(58% 0.253 17.585);
+  --color-error-content: oklch(96% 0.015 12.422);
+  --radius-selector: 999px;
+  --radius-field: 1rem;
+  --radius-box: 1.25rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-sans: "Figtree", system-ui, sans-serif;
+  --font-heading: "Bricolage Grotesque", sans-serif;
+  --color-muted: #5e5670;
+  --color-accent-light: #fdebd9;
+}
+
+@layer base {
+  a:not(.btn) {
+    color: var(--color-primary);
+  }
+
+  a:not(.btn):hover {
+    color: var(--color-secondary);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading);
+    font-weight: 800;
+    letter-spacing: -0.01em;
+  }
+}
+
+.btn {
+  border-radius: 999px;
+  min-height: 2.75rem;
+}
+
+/* Add variants based on LiveView classes */
+@custom-variant phx-click-loading (.phx-click-loading&, .phx-click-loading &);
+@custom-variant phx-submit-loading (.phx-submit-loading&, .phx-submit-loading &);
+@custom-variant phx-change-loading (.phx-change-loading&, .phx-change-loading &);
+
+/* Make LiveView wrapper divs transparent for layout */
+[data-phx-session], [data-phx-teleported-src] { display: contents }

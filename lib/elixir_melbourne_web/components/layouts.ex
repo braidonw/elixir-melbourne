@@ -1,0 +1,134 @@
+defmodule ElixirMelbourneWeb.Layouts do
+  @moduledoc """
+  This module holds layouts and related functionality
+  used by your application.
+  """
+  use ElixirMelbourneWeb, :html
+
+  # Embed all files in layouts/* within this module.
+  # The default root.html.heex file contains the HTML
+  # skeleton of your application, namely HTML headers
+  # and other static content.
+  embed_templates "layouts/*"
+
+  @doc """
+  Renders the site shell: header with navigation, the page content and the footer.
+  """
+  attr :flash, :map, required: true, doc: "the map of flash messages"
+
+  attr :current_scope, :map,
+    default: nil,
+    doc: "the current [scope](https://phoenix.hexdocs.pm/scopes.html)"
+
+  slot :inner_block, required: true
+
+  def app(assigns) do
+    ~H"""
+    <div class="flex min-h-screen flex-col">
+      <header class="border-b border-base-300">
+        <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-3 px-6 py-4">
+          <a href={~p"/"} class="flex items-center gap-2.5 text-base-content">
+            <.logo_mark />
+            <span class="font-heading text-xl font-extrabold tracking-tight">Elixir Melbourne</span>
+          </a>
+          <nav aria-label="Main" class="flex w-full flex-wrap gap-x-6 gap-y-1 sm:w-auto sm:flex-1">
+            <.nav_link href={~p"/events"}>Events</.nav_link>
+            <.nav_link href={~p"/talks"}>Talks</.nav_link>
+            <.nav_link href={~p"/members"}>Members</.nav_link>
+            <.nav_link href={~p"/propose"}>Propose a talk</.nav_link>
+          </nav>
+          <a href={~p"/sign-in"} class="btn btn-neutral">Sign in</a>
+        </div>
+      </header>
+
+      <main class="mx-auto w-full max-w-6xl flex-1 px-6 py-12">
+        {render_slot(@inner_block)}
+      </main>
+
+      <footer class="border-t border-base-300">
+        <div class="mx-auto flex max-w-6xl flex-wrap gap-x-6 gap-y-1 px-6 py-6 text-sm">
+          <.nav_link href={~p"/code-of-conduct"}>Code of conduct</.nav_link>
+          <.nav_link href={~p"/calendar"}>Calendar feed</.nav_link>
+        </div>
+      </footer>
+    </div>
+
+    <.flash_group flash={@flash} />
+    """
+  end
+
+  attr :href, :string, required: true
+  slot :inner_block, required: true
+
+  defp nav_link(assigns) do
+    ~H"""
+    <a href={@href} class="inline-flex min-h-11 items-center font-medium">
+      {render_slot(@inner_block)}
+    </a>
+    """
+  end
+
+  defp logo_mark(assigns) do
+    ~H"""
+    <svg width="28" height="34" viewBox="0 0 28 34" aria-hidden="true">
+      <path d="M14 1C8 9 2 15 2 22a12 12 0 0 0 24 0C26 15 20 9 14 1z" fill="#5B2E91" />
+      <path
+        d="M10 20c0 4 2 7 6 8"
+        stroke="#F2A65A"
+        stroke-width="2.5"
+        fill="none"
+        stroke-linecap="round"
+      />
+    </svg>
+    """
+  end
+
+  @doc """
+  Shows the flash group with standard titles and content.
+
+  ## Examples
+
+      <.flash_group flash={@flash} />
+  """
+  attr :flash, :map, required: true, doc: "the map of flash messages"
+  attr :id, :string, default: "flash-group", doc: "the optional id of flash container"
+
+  def flash_group(assigns) do
+    ~H"""
+    <div id={@id} aria-live="polite">
+      <.flash kind={:info} flash={@flash} />
+      <.flash kind={:error} flash={@flash} />
+
+      <.flash
+        id="client-error"
+        kind={:error}
+        title={gettext("We can't find the internet")}
+        phx-disconnected={
+          show(".phx-client-error #client-error")
+          |> JS.remove_attribute("hidden", to: ".phx-client-error #client-error")
+        }
+        phx-connected={hide("#client-error") |> JS.set_attribute({"hidden", ""})}
+        hidden
+      >
+        {gettext("Attempting to reconnect")}
+        <.icon name="hero-arrow-path" class="ml-1 size-3 motion-safe:animate-spin" />
+      </.flash>
+
+      <.flash
+        id="server-error"
+        kind={:error}
+        title={gettext("Something went wrong!")}
+        phx-disconnected={
+          show(".phx-server-error #server-error")
+          |> JS.remove_attribute("hidden", to: ".phx-server-error #server-error")
+        }
+        phx-connected={hide("#server-error") |> JS.set_attribute({"hidden", ""})}
+        hidden
+      >
+        {gettext("Attempting to reconnect")}
+        <.icon name="hero-arrow-path" class="ml-1 size-3 motion-safe:animate-spin" />
+      </.flash>
+    </div>
+    """
+  end
+end
