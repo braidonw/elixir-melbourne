@@ -11,6 +11,12 @@ config :elixir_melbourne,
   ecto_repos: [ElixirMelbourne.Repo],
   generators: [timestamp_type: :utc_datetime]
 
+config :elixir_melbourne, Oban,
+  repo: ElixirMelbourne.Repo,
+  queues: [default: 10, mailers: 10],
+  pruner: [max_age: {7, :days}],
+  lifeline: []
+
 # Configure the endpoint
 config :elixir_melbourne, ElixirMelbourneWeb.Endpoint,
   url: [host: "localhost"],

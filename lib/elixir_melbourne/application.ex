@@ -12,8 +12,7 @@ defmodule ElixirMelbourne.Application do
       ElixirMelbourne.Repo,
       {DNSCluster, query: Application.get_env(:elixir_melbourne, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: ElixirMelbourne.PubSub},
-      # Start a worker by calling: ElixirMelbourne.Worker.start_link(arg)
-      # {ElixirMelbourne.Worker, arg},
+      {Oban, Application.fetch_env!(:elixir_melbourne, Oban)},
       # Start to serve requests, typically the last entry
       ElixirMelbourneWeb.Endpoint
     ]

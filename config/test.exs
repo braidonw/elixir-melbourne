@@ -20,6 +20,8 @@ config :elixir_melbourne, ElixirMelbourneWeb.Endpoint,
   secret_key_base: "Ui1pDyexSDMJF/bxHO1OXjVEglMN0uSiBKdPq6N0TOQg70blA0YtlYcmNmopAl3w",
   server: false
 
+config :elixir_melbourne, Oban, testing: :manual
+
 # In test we don't send emails
 config :elixir_melbourne, ElixirMelbourne.Mailer, adapter: Swoosh.Adapters.Test
 
