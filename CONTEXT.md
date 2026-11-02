@@ -67,6 +67,13 @@ _Avoid_: Online event, livestream
 A Member's answer to whether they will attend an Event: Going, Maybe or Not going. Events have no capacity cap and no waitlist.
 _Avoid_: Registration, booking, ticket
 
+**Announcement**:
+The email sent once to Members when an Event is Published. Members can switch Announcements off.
+_Avoid_: Newsletter, blast
+
+**Reminder**:
+The email sent the day before an Event to Members who RSVPed Going or Maybe. Members can switch Reminders off.
+
 **Talk**:
 A presentation given at an Event by one or more Speakers. Talks are what the archive lists.
 _Avoid_: Presentation, session, lightning talk (as a separate type)
