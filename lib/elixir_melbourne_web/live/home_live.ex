@@ -19,9 +19,9 @@ defmodule ElixirMelbourneWeb.HomeLive do
         </p>
         <div class="max-w-2xl rounded-box border border-base-300 bg-white p-6">
           <span class="inline-block rounded-full bg-accent-light px-3 py-1 text-sm font-semibold">
-            Next event
+            Next Event
           </span>
-          <p class="mt-3 text-lg">The next event will be announced here.</p>
+          <p class="mt-3 text-lg">The Next Event will be announced here.</p>
         </div>
       </section>
     </Layouts.app>

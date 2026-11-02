@@ -1,13 +1,16 @@
 defmodule ElixirMelbourneWeb.PlaceholderControllerTest do
   use ElixirMelbourneWeb.ConnCase
 
-  for path <- ~w(/events /talks /members /propose /sign-in /calendar.ics) do
+  for path <- ~w(/events /talks /members /propose /sign-in /calendar) do
     test "GET #{path} renders the placeholder with the navigation and footer", %{conn: conn} do
-      html = conn |> get(unquote(path)) |> html_response(200)
+      doc = conn |> get(unquote(path)) |> html_response(200) |> LazyHTML.from_document()
 
-      assert html =~ "Nothing here yet"
-      assert html =~ "Propose a talk"
-      assert html =~ "Calendar feed"
+      assert doc |> LazyHTML.query("h1") |> LazyHTML.text() == "Nothing here yet"
+
+      assert doc |> LazyHTML.query(~s(nav[aria-label="Main"] a[href="/propose"])) |> Enum.count() ==
+               1
+
+      assert doc |> LazyHTML.query(~s(footer a[href="/calendar"])) |> Enum.count() == 1
     end
   end
 end

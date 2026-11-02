@@ -48,7 +48,7 @@ defmodule ElixirMelbourneWeb.Layouts do
       <footer class="border-t border-base-300">
         <div class="mx-auto flex max-w-6xl flex-wrap gap-x-6 gap-y-1 px-6 py-6 text-sm">
           <.nav_link href={~p"/code-of-conduct"}>Code of conduct</.nav_link>
-          <.nav_link href={~p"/calendar.ics"}>Calendar feed</.nav_link>
+          <.nav_link href={~p"/calendar"}>Calendar feed</.nav_link>
         </div>
       </footer>
     </div>

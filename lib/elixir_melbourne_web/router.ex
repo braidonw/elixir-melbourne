@@ -23,7 +23,7 @@ defmodule ElixirMelbourneWeb.Router do
     get "/members", PlaceholderController, :show
     get "/propose", PlaceholderController, :show
     get "/sign-in", PlaceholderController, :show
-    get "/calendar.ics", PlaceholderController, :show
+    get "/calendar", PlaceholderController, :show
   end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development
