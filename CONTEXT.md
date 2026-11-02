@@ -4,6 +4,35 @@ The website for the Elixir Melbourne meetup. It lists events, takes RSVPs, archi
 
 ## Language
 
+### Members
+
+**Member**:
+A person with an account on the site. Has a display name and an optional profile.
+_Avoid_: User, attendee, account
+
+**Co-host**:
+A Member who can also manage Events, Venues, Talks and Members. All Co-hosts have equal power.
+_Avoid_: Admin, organiser, host
+
+**Visible Member**:
+A Member who has chosen to show their profile to other signed-in Members. Members are hidden by default.
+_Avoid_: Public profile
+
+**Status**:
+A flag a Member sets on their profile to say what they're open to: Hiring, Looking for work, Happy to mentor or Open to speaking.
+_Avoid_: Tag, badge
+
+**Attendee List**:
+The Visible Members who RSVPed Going or Maybe to an Event, shown to signed-in Members. Hidden Members count toward the totals only.
+
+**Member Directory**:
+The browsable list of Visible Members, shown to signed-in Members.
+_Avoid_: Community page, people
+
+**Former Member**:
+A Member who deleted their account. Their personal data is scrubbed but their RSVPs still count toward past Events.
+_Avoid_: Deleted user
+
 ### Events
 
 **Event**:
@@ -43,5 +72,5 @@ A presentation given at an Event by one or more Speakers. Talks are what the arc
 _Avoid_: Presentation, session, lightning talk (as a separate type)
 
 **Speaker**:
-A person giving a Talk. Either a linked Member or a guest entered by a co-host with a name and optional links.
+A person giving a Talk. Either a linked Member or a guest entered by a Co-host with a name and optional links. A Member who leaves becomes a guest Speaker under their name.
 _Avoid_: Presenter
