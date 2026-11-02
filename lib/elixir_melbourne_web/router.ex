@@ -10,20 +10,21 @@ defmodule ElixirMelbourneWeb.Router do
     plug :put_secure_browser_headers
   end
 
-  pipeline :api do
-    plug :accepts, ["json"]
-  end
-
   scope "/", ElixirMelbourneWeb do
     pipe_through :browser
 
-    get "/", PageController, :home
-  end
+    live_session :default do
+      live "/", HomeLive
+      live "/code-of-conduct", CodeOfConductLive
+    end
 
-  # Other scopes may use custom stacks.
-  # scope "/api", ElixirMelbourneWeb do
-  #   pipe_through :api
-  # end
+    get "/events", PlaceholderController, :show
+    get "/talks", PlaceholderController, :show
+    get "/members", PlaceholderController, :show
+    get "/propose", PlaceholderController, :show
+    get "/sign-in", PlaceholderController, :show
+    get "/calendar.ics", PlaceholderController, :show
+  end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:elixir_melbourne, :dev_routes) do
