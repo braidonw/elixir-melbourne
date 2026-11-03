@@ -20,16 +20,19 @@ defmodule ElixirMelbourneWeb.CoHost.MemberIndexLive do
         <div class="overflow-x-auto">
           <.table id="members" rows={@streams.members}>
             <:col :let={{_id, member}} label="Name">
-              <.link navigate={~p"/co-host/members/#{member.id}"} class="font-semibold">
-                {member.display_name}
-              </.link>
+              <div class="flex flex-wrap items-center gap-2">
+                <.link navigate={~p"/co-host/members/#{member.id}"} class="font-semibold">
+                  {member.display_name}
+                </.link>
+                <span
+                  :if={member.co_host}
+                  class="badge border-0 bg-accent-light font-semibold whitespace-nowrap"
+                >
+                  Co-host
+                </span>
+              </div>
             </:col>
             <:col :let={{_id, member}} label="Email">{member.email}</:col>
-            <:col :let={{_id, member}} label="Role">
-              <span :if={member.co_host} class="badge border-0 bg-accent-light font-semibold">
-                Co-host
-              </span>
-            </:col>
           </.table>
         </div>
       </section>
