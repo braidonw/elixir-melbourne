@@ -457,6 +457,53 @@ defmodule ElixirMelbourne.EventsTest do
       assert [%Event{id: upcoming_id}] = Events.list_upcoming_events()
       assert upcoming_id == upcoming.id
     end
+
+    test "list_archive_talks/0 returns Talks on Published Events, newest Event first, then id" do
+      older = published(~U[2026-09-01 07:00:00Z], ~U[2026-09-01 10:00:00Z])
+      newer = published(~U[2026-11-18 07:00:00Z], ~U[2026-11-18 10:00:00Z])
+
+      draft =
+        event_fixture(%{starts_at: ~U[2026-12-01 07:00:00Z], ends_at: ~U[2026-12-01 10:00:00Z]})
+
+      old_talk = talk_fixture(older)
+      new_first = talk_fixture(newer)
+      new_second = talk_fixture(newer)
+      talk_fixture(draft)
+
+      talks = Events.list_archive_talks()
+
+      assert Enum.map(talks, & &1.id) == [new_first.id, new_second.id, old_talk.id]
+      assert [%Talk{event: %Event{}, speakers: [%Speaker{}]} | _] = talks
+    end
+
+    test "list_recent_talks/2 returns Talks on ended Published Events, newest first, up to the limit" do
+      older = published(~U[2026-09-01 07:00:00Z], ~U[2026-09-01 10:00:00Z])
+      newer = published(~U[2026-10-01 07:00:00Z], ~U[2026-10-01 10:00:00Z])
+      upcoming = published(~U[2026-11-18 07:00:00Z], ~U[2026-11-18 10:00:00Z])
+
+      draft =
+        event_fixture(%{starts_at: ~U[2026-10-15 07:00:00Z], ends_at: ~U[2026-10-15 10:00:00Z]})
+
+      old_talk = talk_fixture(older)
+      new_talk = talk_fixture(newer)
+      talk_fixture(upcoming)
+      talk_fixture(draft)
+
+      assert Enum.map(Events.list_recent_talks(@now, 6), & &1.id) == [new_talk.id, old_talk.id]
+
+      assert [%Talk{id: id, event: %Event{}, speakers: [%Speaker{}]}] =
+               Events.list_recent_talks(@now, 1)
+
+      assert id == new_talk.id
+    end
+
+    test "a Talk on an Event that ends exactly now is recent" do
+      ended = published(~U[2026-11-09 21:00:00Z], @now)
+      talk = talk_fixture(ended)
+
+      assert [%Talk{id: id}] = Events.list_recent_talks(@now, 6)
+      assert id == talk.id
+    end
   end
 
   describe "talks" do
