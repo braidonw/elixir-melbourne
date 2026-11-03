@@ -17,11 +17,11 @@ defmodule ElixirMelbourneWeb.HomeLive do
         <p class="max-w-2xl text-xl text-muted">
           A free monthly meetup for anyone who writes, learns or is curious about Elixir.
         </p>
-        <div class="max-w-2xl rounded-box border border-base-300 bg-white p-6">
-          <span class="inline-block rounded-full bg-accent-light px-3 py-1 text-sm font-semibold">
-            Next Event
-          </span>
-          <p class="mt-3 text-lg">The Next Event will be announced here.</p>
+        <div class="card card-border max-w-2xl bg-base-100">
+          <div class="card-body items-start p-6">
+            <span class="badge border-0 bg-accent-light font-semibold">Next Event</span>
+            <p class="text-lg">The Next Event will be announced here.</p>
+          </div>
         </div>
       </section>
     </Layouts.app>
