@@ -2,11 +2,13 @@ defmodule ElixirMelbourne.AccountsTest do
   use ElixirMelbourne.DataCase
 
   import ElixirMelbourne.AccountsFixtures
+  import ExUnit.CaptureLog
 
   alias ElixirMelbourne.Accounts
   alias ElixirMelbourne.Accounts.Member
   alias ElixirMelbourne.Accounts.MemberToken
   alias ElixirMelbourne.Accounts.Scope
+  alias ElixirMelbourne.Accounts.SignInEmailWorker
   alias ElixirMelbourne.Repo
 
   defp identity(attrs \\ %{}) do
@@ -150,6 +152,28 @@ defmodule ElixirMelbourne.AccountsTest do
     end
   end
 
+  describe "GitHub sign-in confirmation" do
+    test "auto-linking a confirmed Member keeps their display name and confirmation" do
+      member = member_fixture(%{email: "octo@example.com", display_name: "Chosen Name"})
+
+      assert {:ok, signed_in} = Accounts.sign_in_with_github(identity())
+      assert signed_in.display_name == "Chosen Name"
+      assert signed_in.confirmed_at == member.confirmed_at
+    end
+
+    test "auto-linking an unconfirmed Member confirms them and takes the GitHub display name" do
+      member_fixture(%{email: "octo@example.com", display_name: "Stranger", confirmed_at: nil})
+
+      assert {:ok, signed_in} = Accounts.sign_in_with_github(identity())
+      assert signed_in.confirmed_at
+      assert signed_in.display_name == "Octo Cat"
+
+      stored = Repo.get_by!(Member, email: "octo@example.com")
+      assert stored.confirmed_at
+      assert stored.display_name == "Octo Cat"
+    end
+  end
+
   describe "register_github_member/2" do
     setup do
       {:sign_up, prefill} = Accounts.sign_in_with_github(identity())
@@ -167,6 +191,12 @@ defmodule ElixirMelbourne.AccountsTest do
       assert member.announcements
       assert member.reminders
       assert Repo.get!(Member, member.id).announcements
+    end
+
+    test "creates a confirmed Member", %{prefill: prefill} do
+      assert {:ok, member} = Accounts.register_github_member(prefill, %{"display_name" => "Octo"})
+      assert member.confirmed_at
+      assert Repo.get!(Member, member.id).confirmed_at
     end
 
     test "creates a hidden Member", %{prefill: prefill} do
@@ -259,6 +289,224 @@ defmodule ElixirMelbourne.AccountsTest do
       assert changeset.valid?
       assert Ecto.Changeset.get_field(changeset, :display_name) == "Octo Cat"
       assert Ecto.Changeset.get_field(changeset, :github_url) == "https://github.com/octocat"
+    end
+  end
+
+  defp magic_link_hash(token) do
+    {:ok, hash} = MemberToken.magic_link_hash(token)
+    hash
+  end
+
+  defp sign_in_jobs, do: all_enqueued(worker: SignInEmailWorker)
+
+  describe "sign_up/1" do
+    test "creates an unconfirmed Member with Announcements and Reminders on and enqueues one job" do
+      attrs = %{"email" => "new@example.com", "display_name" => "Newbie"}
+
+      assert Accounts.sign_up(attrs) == :ok
+
+      member = Repo.get_by!(Member, email: "new@example.com")
+      assert member.display_name == "Newbie"
+      assert member.confirmed_at == nil
+      assert member.announcements
+      assert member.reminders
+      refute member.visible
+      assert [job] = sign_in_jobs()
+      assert job.args == %{"member_id" => member.id}
+    end
+
+    test "trims the email" do
+      assert Accounts.sign_up(%{"email" => "  new@example.com ", "display_name" => "Newbie"}) ==
+               :ok
+
+      assert Repo.get_by!(Member, email: "new@example.com")
+    end
+
+    test "an existing email creates nothing and enqueues a job for that Member" do
+      member = member_fixture(%{email: "Taken@Example.com", display_name: "Original"})
+      attrs = %{"email" => "taken@example.com", "display_name" => "Impostor"}
+
+      assert Accounts.sign_up(attrs) == :ok
+
+      assert Repo.aggregate(Member, :count) == 1
+      assert Repo.get!(Member, member.id).display_name == "Original"
+      assert [job] = sign_in_jobs()
+      assert job.args == %{"member_id" => member.id}
+    end
+
+    test "returns an error changeset for invalid input and enqueues nothing" do
+      assert {:error, changeset} = Accounts.sign_up(%{"email" => "nope", "display_name" => ""})
+
+      assert %{email: ["must be an email address"], display_name: ["can't be blank"]} =
+               errors_on(changeset)
+
+      assert Repo.aggregate(Member, :count) == 0
+      assert sign_in_jobs() == []
+    end
+
+    test "limits the email to 160 characters and the display name to 80" do
+      attrs = %{
+        "email" => String.duplicate("a", 160) <> "@example.com",
+        "display_name" => String.duplicate("a", 81)
+      }
+
+      assert {:error, changeset} = Accounts.sign_up(attrs)
+      assert %{email: [_], display_name: [_]} = errors_on(changeset)
+    end
+
+    test "ignores a confirmed_at passed in the attributes" do
+      attrs = %{
+        "email" => "new@example.com",
+        "display_name" => "Newbie",
+        "confirmed_at" => "2020-01-01T00:00:00Z"
+      }
+
+      assert Accounts.sign_up(attrs) == :ok
+      assert Repo.get_by!(Member, email: "new@example.com").confirmed_at == nil
+    end
+  end
+
+  describe "request_sign_in_link/1" do
+    test "enqueues one job for a Member, matching the email regardless of case" do
+      member = member_fixture(%{email: "Ada@Example.com"})
+
+      assert Accounts.request_sign_in_link("ada@example.com") == :ok
+
+      assert [job] = sign_in_jobs()
+      assert job.args == %{"member_id" => member.id}
+    end
+
+    test "enqueues nothing and returns :ok for an unknown email" do
+      assert Accounts.request_sign_in_link("nobody@example.com") == :ok
+      assert sign_in_jobs() == []
+    end
+
+    test "enqueues nothing for input without an @ or over 160 characters" do
+      assert Accounts.request_sign_in_link("no-at-sign") == :ok
+      assert Accounts.request_sign_in_link(String.duplicate("a", 161) <> "@example.com") == :ok
+      assert sign_in_jobs() == []
+    end
+
+    test "two requests within 60 seconds give one job" do
+      member = member_fixture()
+
+      assert Accounts.request_sign_in_link(member.email) == :ok
+      assert Accounts.request_sign_in_link(member.email) == :ok
+
+      assert [_job] = sign_in_jobs()
+    end
+
+    test "enqueues nothing once 50 sign-in emails went out in the last hour" do
+      for _ <- 1..50 do
+        member = member_fixture()
+        SignInEmailWorker.enqueue!(member.id)
+      end
+
+      member = member_fixture()
+
+      log =
+        capture_log(fn ->
+          assert Accounts.request_sign_in_link(member.email) == :ok
+          assert Accounts.sign_up(%{"email" => "new@example.com", "display_name" => "New"}) == :ok
+        end)
+
+      assert log =~ "Sign-in email ceiling reached"
+      assert length(sign_in_jobs()) == 50
+      refute Enum.any?(sign_in_jobs(), &(&1.args == %{"member_id" => member.id}))
+    end
+  end
+
+  describe "magic link tokens" do
+    setup do
+      %{member: member_fixture(confirmed_at: nil)}
+    end
+
+    test "stores only the hash, tied to the email it was sent to", %{member: member} do
+      token = Accounts.generate_magic_link_token(member)
+
+      assert %MemberToken{context: "login", sent_to: sent_to, token: stored} =
+               Repo.get_by!(MemberToken, member_id: member.id, context: "login")
+
+      assert sent_to == member.email
+      assert stored == magic_link_hash(token)
+      assert byte_size(stored) == 32
+    end
+
+    test "get_member_by_magic_link_token/1 finds the Member without using the token up",
+         %{member: member} do
+      token = Accounts.generate_magic_link_token(member)
+
+      assert Accounts.get_member_by_magic_link_token(token).id == member.id
+      assert Accounts.get_member_by_magic_link_token(token).id == member.id
+      assert Repo.get!(Member, member.id).confirmed_at == nil
+    end
+
+    test "sign_in_with_magic_link/1 returns the Member, confirms them and deletes the token",
+         %{member: member} do
+      token = Accounts.generate_magic_link_token(member)
+
+      assert {:ok, signed_in} = Accounts.sign_in_with_magic_link(token)
+      assert signed_in.id == member.id
+      assert signed_in.confirmed_at
+      assert Repo.get!(Member, member.id).confirmed_at
+      refute Repo.get_by(MemberToken, member_id: member.id, context: "login")
+    end
+
+    test "keeps the original confirmation time for a confirmed Member" do
+      confirmed_at = DateTime.add(DateTime.utc_now(:second), -1, :day)
+      member = member_fixture(confirmed_at: confirmed_at)
+      token = Accounts.generate_magic_link_token(member)
+
+      assert {:ok, signed_in} = Accounts.sign_in_with_magic_link(token)
+      assert signed_in.confirmed_at == confirmed_at
+    end
+
+    test "a used token fails", %{member: member} do
+      token = Accounts.generate_magic_link_token(member)
+
+      assert {:ok, _member} = Accounts.sign_in_with_magic_link(token)
+      assert Accounts.sign_in_with_magic_link(token) == :error
+      refute Accounts.get_member_by_magic_link_token(token)
+    end
+
+    test "an expired token fails", %{member: member} do
+      token = Accounts.generate_magic_link_token(member)
+      offset_member_token(magic_link_hash(token), -16, :minute)
+
+      assert Accounts.sign_in_with_magic_link(token) == :error
+      refute Accounts.get_member_by_magic_link_token(token)
+      assert Repo.get!(Member, member.id).confirmed_at == nil
+    end
+
+    test "a token inside its 15 minutes still works", %{member: member} do
+      token = Accounts.generate_magic_link_token(member)
+      offset_member_token(magic_link_hash(token), -14, :minute)
+
+      assert {:ok, _member} = Accounts.sign_in_with_magic_link(token)
+    end
+
+    test "malformed tokens fail without raising" do
+      short = Base.url_encode64("short", padding: false)
+
+      for token <- ["oops", "", "!!!", short, nil, 123, %{}, ["a"]] do
+        assert Accounts.sign_in_with_magic_link(token) == :error
+        assert Accounts.get_member_by_magic_link_token(token) == nil
+      end
+    end
+
+    test "a token fails once the Member's email changed", %{member: member} do
+      token = Accounts.generate_magic_link_token(member)
+      member |> Ecto.Changeset.change(email: "changed@example.com") |> Repo.update!()
+
+      assert Accounts.sign_in_with_magic_link(token) == :error
+      refute Accounts.get_member_by_magic_link_token(token)
+    end
+
+    test "a session token is not a magic-link token", %{member: member} do
+      session_token = Accounts.generate_member_session_token(member)
+      encoded = Base.url_encode64(session_token, padding: false)
+
+      assert Accounts.sign_in_with_magic_link(encoded) == :error
     end
   end
 

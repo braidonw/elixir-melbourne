@@ -5,13 +5,19 @@ defmodule ElixirMelbourne.Accounts do
 
   import Ecto.Query, warn: false
 
+  require Logger
+
   alias Ecto.Changeset
   alias ElixirMelbourne.Accounts.Member
   alias ElixirMelbourne.Accounts.MemberToken
   alias ElixirMelbourne.Accounts.Scope
+  alias ElixirMelbourne.Accounts.SignInEmailWorker
   alias ElixirMelbourne.Repo
 
   @session_validity_in_days 14
+  @magic_link_validity_in_minutes 15
+  @max_email_length 160
+  @sign_in_emails_per_hour 50
 
   @type github_identity :: ElixirMelbourne.GitHub.identity()
   @type github_prefill :: %{
@@ -43,10 +49,24 @@ defmodule ElixirMelbourne.Accounts do
     verified_emails = for %{verified: true, email: email} <- identity.emails, do: email
 
     case list_unlinked_members_by_email(verified_emails) do
-      [member] -> {:ok, member |> Changeset.change(github_id: identity.id) |> Repo.update!()}
+      [member] -> {:ok, link_github!(member, identity)}
       [_, _ | _] -> {:error, :ambiguous_email}
       [] -> sign_up_prefill(identity)
     end
+  end
+
+  defp link_github!(%Member{confirmed_at: nil} = member, identity) do
+    member
+    |> Changeset.change(
+      github_id: identity.id,
+      confirmed_at: DateTime.utc_now(:second),
+      display_name: display_name(identity)
+    )
+    |> Repo.update!()
+  end
+
+  defp link_github!(%Member{} = member, identity) do
+    member |> Changeset.change(github_id: identity.id) |> Repo.update!()
   end
 
   defp list_unlinked_members_by_email(emails) do
@@ -201,6 +221,143 @@ defmodule ElixirMelbourne.Accounts do
         select: t.token
     )
   end
+
+  ## Magic link
+
+  @spec change_sign_up(map()) :: Changeset.t()
+  def change_sign_up(attrs \\ %{}), do: Member.sign_up_changeset(attrs)
+
+  @doc """
+  Signs a visitor up and emails them a sign-in link.
+
+  An email that already belongs to a Member gets a sign-in link instead of an error,
+  so the result never reveals which addresses are registered.
+  """
+  @spec sign_up(map()) :: :ok | {:error, Changeset.t()}
+  def sign_up(attrs) do
+    changeset = change_sign_up(attrs)
+
+    case Changeset.apply_action(changeset, :validate) do
+      {:ok, %Member{email: email}} ->
+        member = Repo.get_by(Member, email: email) || register_member(changeset)
+        enqueue_sign_in_email(member)
+
+      {:error, %Changeset{} = changeset} ->
+        {:error, changeset}
+    end
+  end
+
+  defp register_member(changeset), do: Repo.insert!(changeset)
+
+  @doc """
+  Emails a sign-in link to the Member with the given address, if there is one.
+
+  Always returns `:ok`, so the result never reveals which addresses are registered.
+  """
+  @spec request_sign_in_link(String.t()) :: :ok
+  def request_sign_in_link(email) when is_binary(email) do
+    email = String.trim(email)
+
+    if String.length(email) <= @max_email_length and String.contains?(email, "@") do
+      case Repo.get_by(Member, email: email) do
+        %Member{} = member -> enqueue_sign_in_email(member)
+        nil -> :ok
+      end
+    else
+      :ok
+    end
+  end
+
+  defp enqueue_sign_in_email(%Member{id: member_id}) do
+    if count_recent_sign_in_emails() >= @sign_in_emails_per_hour do
+      Logger.warning("Sign-in email ceiling reached")
+    else
+      SignInEmailWorker.enqueue!(member_id)
+    end
+
+    :ok
+  end
+
+  defp count_recent_sign_in_emails do
+    worker = inspect(SignInEmailWorker)
+
+    Repo.aggregate(
+      from(j in Oban.Job, where: j.worker == ^worker and j.inserted_at > ago(1, "hour")),
+      :count
+    )
+  end
+
+  @doc """
+  Creates a magic-link token for the Member and returns the URL-safe token to email.
+  """
+  @spec generate_magic_link_token(Member.t()) :: String.t()
+  def generate_magic_link_token(%Member{} = member) do
+    {token, member_token} = MemberToken.build_magic_link_token(member)
+    Repo.insert!(member_token)
+    token
+  end
+
+  @doc """
+  Gets the Member for a valid magic-link token without using the token up.
+  """
+  @spec get_member_by_magic_link_token(term()) :: Member.t() | nil
+  def get_member_by_magic_link_token(token) do
+    case MemberToken.magic_link_hash(token) do
+      {:ok, hash} ->
+        case Repo.one(magic_link_query(hash)) do
+          {member, _member_token} -> member
+          nil -> nil
+        end
+
+      :error ->
+        nil
+    end
+  end
+
+  @doc """
+  Signs in with a magic-link token. The token works once, and confirms the Member's email.
+  """
+  @spec sign_in_with_magic_link(term()) :: {:ok, Member.t()} | :error
+  def sign_in_with_magic_link(token) do
+    case MemberToken.magic_link_hash(token) do
+      {:ok, hash} -> consume_magic_link(hash)
+      :error -> :error
+    end
+  end
+
+  defp consume_magic_link(hash) do
+    result =
+      Repo.transact(fn ->
+        case Repo.one(magic_link_query(hash)) do
+          {member, member_token} ->
+            Repo.delete!(member_token)
+            {:ok, confirm_member!(member)}
+
+          nil ->
+            {:error, :invalid_token}
+        end
+      end)
+
+    case result do
+      {:ok, member} -> {:ok, member}
+      {:error, :invalid_token} -> :error
+    end
+  end
+
+  defp magic_link_query(hash) do
+    from t in MemberToken,
+      join: member in assoc(t, :member),
+      where: t.token == ^hash and t.context == "login",
+      where: t.inserted_at > ago(@magic_link_validity_in_minutes, "minute"),
+      where: t.sent_to == member.email,
+      select: {member, t}
+  end
+
+  defp confirm_member!(%Member{confirmed_at: nil} = member) do
+    member |> Changeset.change(confirmed_at: DateTime.utc_now(:second)) |> Repo.update!()
+  end
+
+  defp confirm_member!(%Member{} = member), do: member
 
   ## Session
 

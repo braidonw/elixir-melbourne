@@ -15,7 +15,8 @@ defmodule ElixirMelbourne.AccountsFixtures do
     attrs =
       Enum.into(attrs, %{
         email: unique_member_email(),
-        display_name: "Member #{System.unique_integer([:positive])}"
+        display_name: "Member #{System.unique_integer([:positive])}",
+        confirmed_at: DateTime.utc_now(:second)
       })
 
     Repo.insert!(struct!(Member, attrs))

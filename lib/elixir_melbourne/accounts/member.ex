@@ -20,6 +20,7 @@ defmodule ElixirMelbourne.Accounts.Member do
     field :happy_to_mentor, :boolean, default: false
     field :open_to_speaking, :boolean, default: false
     field :visible, :boolean, default: false
+    field :confirmed_at, :utc_datetime
 
     timestamps(type: :utc_datetime)
   end
@@ -39,7 +40,8 @@ defmodule ElixirMelbourne.Accounts.Member do
       email: email,
       github_id: github_id,
       display_name: prefill.display_name,
-      github_url: prefill.github_url
+      github_url: prefill.github_url,
+      confirmed_at: DateTime.utc_now(:second)
     }
     |> cast(attrs, [:display_name, :github_url])
     |> validate_required([:display_name])
@@ -48,6 +50,19 @@ defmodule ElixirMelbourne.Accounts.Member do
     |> validate_change(:github_url, &validate_github_url/2)
     |> unique_constraint(:email)
     |> unique_constraint(:github_id)
+  end
+
+  @doc """
+  A changeset for a new unconfirmed Member from the sign-up form.
+  """
+  def sign_up_changeset(attrs) do
+    %__MODULE__{}
+    |> cast(attrs, [:email, :display_name])
+    |> update_change(:email, &String.trim/1)
+    |> validate_required([:email, :display_name])
+    |> validate_length(:email, max: 160)
+    |> validate_length(:display_name, max: 80)
+    |> validate_format(:email, ~r/^[^@\s]+@[^@\s]+$/, message: "must be an email address")
   end
 
   @profile_fields [
