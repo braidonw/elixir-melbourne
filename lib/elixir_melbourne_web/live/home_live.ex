@@ -17,7 +17,7 @@ defmodule ElixirMelbourneWeb.HomeLive do
         <p class="max-w-2xl text-xl text-muted">
           A free monthly meetup for anyone who writes, learns or is curious about Elixir.
         </p>
-        <div class="card card-border max-w-2xl bg-base-100">
+        <div class="card card-border max-w-2xl bg-white">
           <div class="card-body items-start p-6">
             <span class="badge border-0 bg-accent-light font-semibold">Next Event</span>
             <p class="text-lg">The Next Event will be announced here.</p>
