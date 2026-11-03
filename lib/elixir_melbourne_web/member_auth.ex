@@ -7,8 +7,7 @@ defmodule ElixirMelbourneWeb.MemberAuth do
   alias ElixirMelbourne.Accounts
   alias ElixirMelbourne.Accounts.Scope
 
-  # Make the remember me cookie valid for 14 days. This should match
-  # the session validity setting in MemberToken.
+  # Matches the session token validity in Accounts.
   @max_cookie_age_in_days 14
   @remember_me_cookie "_elixir_melbourne_web_member_remember_me"
   @remember_me_options [
@@ -17,13 +16,7 @@ defmodule ElixirMelbourneWeb.MemberAuth do
     same_site: "Lax"
   ]
 
-  # How old the session token should be before a new one is issued. When a request is made
-  # with a session token older than this value, then a new session token will be created
-  # and the session and remember-me cookies (if set) will be updated with the new token.
-  # Lowering this value will result in more tokens being created by active users. Increasing
-  # it will result in less time before a session token expires for a user to get issued a new
-  # token. This can be set to a value greater than `@max_cookie_age_in_days` to disable
-  # the reissuing of tokens completely.
+  # Active Members get a fresh session token after this many days.
   @session_reissue_age_in_days 7
 
   @github_prefill_ttl_seconds 15 * 60
@@ -68,13 +61,20 @@ defmodule ElixirMelbourneWeb.MemberAuth do
   Will reissue the session token if it is older than the configured age.
   """
   def fetch_current_scope_for_member(conn, _opts) do
-    with {token, conn} <- ensure_member_token(conn),
-         {member, token_inserted_at} <- Accounts.get_member_by_session_token(token) do
-      conn
-      |> assign(:current_scope, Scope.for_member(member))
-      |> maybe_reissue_member_session_token(member, token_inserted_at)
-    else
-      nil -> assign(conn, :current_scope, Scope.for_member(nil))
+    case ensure_member_token(conn) do
+      {token, token_conn} ->
+        case Accounts.get_member_by_session_token(token) do
+          {member, token_inserted_at} ->
+            token_conn
+            |> assign(:current_scope, Scope.for_member(member))
+            |> maybe_reissue_member_session_token(member, token_inserted_at)
+
+          nil ->
+            assign(conn, :current_scope, nil)
+        end
+
+      nil ->
+        assign(conn, :current_scope, nil)
     end
   end
 
@@ -92,7 +92,6 @@ defmodule ElixirMelbourneWeb.MemberAuth do
     end
   end
 
-  # Reissue the session token if it is older than the configured reissue age.
   defp maybe_reissue_member_session_token(conn, member, token_inserted_at) do
     token_age = DateTime.diff(DateTime.utc_now(:second), token_inserted_at, :day)
 
@@ -103,14 +102,6 @@ defmodule ElixirMelbourneWeb.MemberAuth do
     end
   end
 
-  # This function is the one responsible for creating session tokens
-  # and storing them safely in the session and cookies. It may be called
-  # either when logging in or to renew a session which
-  # will soon expire.
-  #
-  # When the session is created, rather than extended, the renew_session
-  # function will clear the session to avoid fixation attacks. See the
-  # renew_session function to customize this behaviour.
   defp create_or_extend_session(conn, member, params) do
     token = Accounts.generate_member_session_token(member)
     remember_me = get_session(conn, :member_remember_me)
@@ -121,28 +112,12 @@ defmodule ElixirMelbourneWeb.MemberAuth do
     |> maybe_write_remember_me_cookie(token, params, remember_me)
   end
 
-  # Do not renew session if the member is already logged in
-  # to prevent CSRF errors or data being lost in tabs that are still open
+  # Keep the session when the Member is already signed in so open tabs keep working.
   defp renew_session(conn, member) when conn.assigns.current_scope.member.id == member.id do
     conn
   end
 
-  # This function renews the session ID and erases the whole
-  # session to avoid fixation attacks. If there is any data
-  # in the session you may want to preserve after log in/log out,
-  # you must explicitly fetch the session data before clearing
-  # and then immediately set it after clearing, for example:
-  #
-  #     defp renew_session(conn, _member) do
-  #       delete_csrf_token()
-  #       preferred_locale = get_session(conn, :preferred_locale)
-  #
-  #       conn
-  #       |> configure_session(renew: true)
-  #       |> clear_session()
-  #       |> put_session(:preferred_locale, preferred_locale)
-  #     end
-  #
+  # Clearing the session on sign in prevents session fixation.
   defp renew_session(conn, _member) do
     delete_csrf_token()
 
@@ -171,48 +146,11 @@ defmodule ElixirMelbourneWeb.MemberAuth do
     |> put_session(:live_socket_id, member_session_topic(token))
   end
 
-  @doc """
-  Disconnects existing sockets for the given tokens.
-  """
-  def disconnect_sessions(tokens) do
-    Enum.each(tokens, fn %{token: token} ->
-      ElixirMelbourneWeb.Endpoint.broadcast(member_session_topic(token), "disconnect", %{})
-    end)
-  end
-
   defp member_session_topic(token), do: "members_sessions:#{Base.url_encode64(token)}"
 
   @doc """
-  Handles mounting and authenticating the current_scope in LiveViews.
-
-  ## `on_mount` arguments
-
-    * `:mount_current_scope` - Assigns current_scope
-      to socket assigns based on member_token, or nil if
-      there's no member_token or no matching member.
-
-    * `:require_authenticated` - Authenticates the member from the session,
-      and assigns the current_scope to socket assigns based
-      on member_token.
-      Redirects to login page if there's no logged member.
-
-  ## Examples
-
-  Use the `on_mount` lifecycle macro in LiveViews to mount or authenticate
-  the `current_scope`:
-
-      defmodule ElixirMelbourneWeb.PageLive do
-        use ElixirMelbourneWeb, :live_view
-
-        on_mount {ElixirMelbourneWeb.MemberAuth, :mount_current_scope}
-        ...
-      end
-
-  Or use the `live_session` of your router to invoke the on_mount callback:
-
-      live_session :authenticated, on_mount: [{ElixirMelbourneWeb.MemberAuth, :require_authenticated}] do
-        live "/profile", ProfileLive, :index
-      end
+  LiveView `on_mount` hooks. `:mount_current_scope` assigns the current scope, and
+  `:require_authenticated` also redirects to the sign in page when nobody is signed in.
   """
   def on_mount(:mount_current_scope, _params, session, socket) do
     {:cont, mount_current_scope(socket, session)}
@@ -235,13 +173,17 @@ defmodule ElixirMelbourneWeb.MemberAuth do
 
   defp mount_current_scope(socket, session) do
     Phoenix.Component.assign_new(socket, :current_scope, fn ->
-      {member, _} =
-        if member_token = session["member_token"] do
-          Accounts.get_member_by_session_token(member_token)
-        end || {nil, nil}
-
-      Scope.for_member(member)
+      current_scope(session["member_token"])
     end)
+  end
+
+  defp current_scope(nil), do: nil
+
+  defp current_scope(member_token) do
+    case Accounts.get_member_by_session_token(member_token) do
+      {member, _token_inserted_at} -> Scope.for_member(member)
+      nil -> nil
+    end
   end
 
   @doc """

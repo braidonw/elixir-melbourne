@@ -20,7 +20,6 @@ defmodule ElixirMelbourne.Repo.Migrations.CreateMembers do
       add :member_id, references(:members, on_delete: :delete_all), null: false
       add :token, :binary, null: false, size: 32
       add :context, :string, null: false
-      add :authenticated_at, :utc_datetime
 
       timestamps(type: :utc_datetime, updated_at: false)
     end

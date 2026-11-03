@@ -17,7 +17,7 @@ defmodule ElixirMelbourneWeb.MemberAuthTest do
       |> Map.replace!(:secret_key_base, ElixirMelbourneWeb.Endpoint.config(:secret_key_base))
       |> init_test_session(%{})
 
-    %{member: %{member_fixture() | authenticated_at: DateTime.utc_now(:second)}, conn: conn}
+    %{member: member_fixture(), conn: conn}
   end
 
   describe "log_in_member/3" do
@@ -165,7 +165,6 @@ defmodule ElixirMelbourneWeb.MemberAuthTest do
         |> MemberAuth.fetch_current_scope_for_member([])
 
       assert conn.assigns.current_scope.member.id == member.id
-      assert conn.assigns.current_scope.member.authenticated_at == member.authenticated_at
       assert get_session(conn, :member_token) == member_token
     end
 
@@ -182,7 +181,6 @@ defmodule ElixirMelbourneWeb.MemberAuthTest do
         |> MemberAuth.fetch_current_scope_for_member([])
 
       assert conn.assigns.current_scope.member.id == member.id
-      assert conn.assigns.current_scope.member.authenticated_at == member.authenticated_at
       assert get_session(conn, :member_token) == member_token
       assert get_session(conn, :member_remember_me)
 
@@ -218,7 +216,6 @@ defmodule ElixirMelbourneWeb.MemberAuthTest do
         |> MemberAuth.fetch_current_scope_for_member([])
 
       assert conn.assigns.current_scope.member.id == member.id
-      assert conn.assigns.current_scope.member.authenticated_at == member.authenticated_at
       assert new_token = get_session(conn, :member_token)
       assert new_token != token
       assert %{value: new_signed_token, max_age: max_age} = conn.resp_cookies[@remember_me_cookie]
@@ -369,28 +366,6 @@ defmodule ElixirMelbourneWeb.MemberAuthTest do
 
     test "rejects a missing prefill" do
       assert MemberAuth.fetch_github_prefill(%{}) == :error
-    end
-  end
-
-  describe "disconnect_sessions/1" do
-    test "broadcasts disconnect messages for each token" do
-      tokens = [%{token: "token1"}, %{token: "token2"}]
-
-      for %{token: token} <- tokens do
-        ElixirMelbourneWeb.Endpoint.subscribe("members_sessions:#{Base.url_encode64(token)}")
-      end
-
-      MemberAuth.disconnect_sessions(tokens)
-
-      assert_receive %Phoenix.Socket.Broadcast{
-        event: "disconnect",
-        topic: "members_sessions:dG9rZW4x"
-      }
-
-      assert_receive %Phoenix.Socket.Broadcast{
-        event: "disconnect",
-        topic: "members_sessions:dG9rZW4y"
-      }
     end
   end
 end
