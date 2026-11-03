@@ -1,17 +1,22 @@
 defmodule ElixirMelbourneWeb.EventLive.Show do
   use ElixirMelbourneWeb, :live_view
 
+  import ElixirMelbourneWeb.EventComponents
+
   alias ElixirMelbourne.Events
   alias ElixirMelbourneWeb.EventTime
 
   @impl true
   def mount(%{"id" => id}, _session, socket) do
     event = Events.get_event!(socket.assigns.current_scope, id)
+    talks = Events.list_talks_for_event(event)
 
     {:ok,
      socket
      |> assign(:page_title, event.title)
-     |> assign(:event, event)}
+     |> assign(:event, event)
+     |> assign(:talks_empty?, talks == [])
+     |> stream(:talks, talks, dom_id: &"talk-#{&1.id}")}
   end
 
   @impl true
@@ -48,6 +53,32 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
           <p id="event-description" class="max-w-prose text-lg whitespace-pre-line">
             {@event.description}
           </p>
+          <section id="event-talks" aria-labelledby="event-talks-heading" class="flex flex-col gap-4">
+            <h2 id="event-talks-heading" class="text-3xl">Talks</h2>
+            <p :if={@talks_empty?} id="no-talks" class="text-muted">No Talks at this Event.</p>
+            <ul id="talks" phx-update="stream" class="flex flex-col gap-4">
+              <li
+                :for={{id, talk} <- @streams.talks}
+                id={id}
+                class="card card-border border-base-300 bg-white"
+              >
+                <div class="card-body gap-2 p-5">
+                  <.length_badge id={"talk-length-#{talk.id}"} talk={talk} />
+                  <h3 class="card-title text-xl break-words">
+                    <.link id={"talk-link-#{talk.id}"} navigate={~p"/talks/#{talk.id}"}>
+                      {talk.title}
+                    </.link>
+                  </h3>
+                  <.speakers
+                    id={"talk-speakers-#{talk.id}"}
+                    speakers={talk.speakers}
+                    class="text-muted"
+                  />
+                  <p id={"talk-abstract-#{talk.id}"} class="whitespace-pre-line">{talk.abstract}</p>
+                </div>
+              </li>
+            </ul>
+          </section>
           <p>
             Everyone is welcome here. Read our <.link
               navigate={~p"/code-of-conduct"}

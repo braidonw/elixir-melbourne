@@ -8,18 +8,27 @@ defmodule ElixirMelbourneWeb.HomeLive do
 
   @impl true
   def mount(_params, _session, socket) do
+    now = DateTime.utc_now()
+
     {next_event, other_events} =
-      case Events.list_upcoming_events(DateTime.utc_now()) do
+      case Events.list_upcoming_events(now) do
         [] -> {nil, []}
         [next_event | other_events] -> {next_event, other_events}
       end
+
+    next_talks = if next_event, do: Events.list_talks_for_event(next_event), else: []
+    recent_talks = Events.list_recent_talks(now, 6)
 
     {:ok,
      socket
      |> assign(:page_title, "Home")
      |> assign(:next_event, next_event)
      |> assign(:other_events?, other_events != [])
-     |> stream(:other_events, other_events, dom_id: &"event-card-#{&1.id}")}
+     |> assign(:next_talk_count, length(next_talks))
+     |> assign(:recent_talks?, recent_talks != [])
+     |> stream(:other_events, other_events, dom_id: &"event-card-#{&1.id}")
+     |> stream(:next_talks, next_talks, dom_id: &"next-talk-#{&1.id}")
+     |> stream(:recent_talks, recent_talks, dom_id: &"talk-card-#{&1.id}")}
   end
 
   @impl true
@@ -45,6 +54,51 @@ defmodule ElixirMelbourneWeb.HomeLive do
               <br />
               {@next_event.venue.name}
             </p>
+            <div
+              :if={@next_talk_count > 0 || @next_event.stream_url}
+              id="next-event-badges"
+              class="flex flex-wrap gap-2"
+            >
+              <span
+                :if={@next_talk_count > 0}
+                id="next-event-talk-count"
+                class="badge badge-soft badge-primary font-semibold"
+              >
+                {@next_talk_count} {if @next_talk_count == 1, do: "Talk", else: "Talks"}
+              </span>
+              <span
+                :if={@next_event.stream_url}
+                id="next-event-streamed"
+                class="badge badge-soft badge-primary font-semibold"
+              >
+                Streamed
+              </span>
+            </div>
+            <ol
+              :if={@next_talk_count > 0}
+              id="next-talks"
+              phx-update="stream"
+              class="flex w-full flex-col gap-3"
+            >
+              <li
+                :for={{id, talk} <- @streams.next_talks}
+                id={id}
+                class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-box border border-base-300 bg-white px-5 py-4"
+              >
+                <.link
+                  id={"next-talk-link-#{talk.id}"}
+                  navigate={~p"/talks/#{talk.id}"}
+                  class="font-semibold"
+                >
+                  {talk.title}
+                </.link>
+                <.speakers
+                  id={"next-talk-speakers-#{talk.id}"}
+                  speakers={talk.speakers}
+                  class="text-muted"
+                />
+              </li>
+            </ol>
             <.link
               id="next-event-link"
               navigate={~p"/events/#{@next_event.id}"}
@@ -76,6 +130,30 @@ defmodule ElixirMelbourneWeb.HomeLive do
             class="grid gap-4 md:grid-cols-2 lg:grid-cols-3"
           >
             <.event_card :for={{_id, event} <- @streams.other_events} event={event} />
+          </div>
+        </section>
+        <section
+          :if={@recent_talks?}
+          id="recent-talks"
+          aria-labelledby="recent-talks-heading"
+          class="flex flex-col gap-5"
+        >
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="recent-talks-heading" class="text-3xl">Recent Talks</h2>
+            <.link
+              id="all-talks-link"
+              navigate={~p"/talks"}
+              class="inline-flex min-h-11 items-center font-semibold"
+            >
+              All Talks
+            </.link>
+          </div>
+          <div
+            id="recent-talks-list"
+            phx-update="stream"
+            class="grid gap-4 md:grid-cols-2 lg:grid-cols-3"
+          >
+            <.talk_card :for={{_id, talk} <- @streams.recent_talks} talk={talk} />
           </div>
         </section>
         <section aria-labelledby="welcome" class="flex flex-col gap-6">
