@@ -4,17 +4,29 @@ defmodule ElixirMelbourneWeb.CalendarLive do
   @impl true
   def mount(_params, _session, socket) do
     feed_url = url(~p"/calendar.ics")
-    webcal_url = URI.to_string(%URI{URI.parse(feed_url) | scheme: "webcal"})
+    %{webcal: webcal_url, google: google_url} = subscribe_urls(feed_url)
 
     {:ok,
      socket
      |> assign(:page_title, "Calendar")
      |> assign(:feed_url, feed_url)
      |> assign(:webcal_url, webcal_url)
-     |> assign(
-       :google_url,
-       "https://calendar.google.com/calendar/r?cid=" <> URI.encode_www_form(webcal_url)
-     )}
+     |> assign(:google_url, google_url)}
+  end
+
+  @doc """
+  The webcal and Google Calendar subscribe links for an https feed URL, without its default port.
+  """
+  @spec subscribe_urls(String.t()) :: %{webcal: String.t(), google: String.t()}
+  def subscribe_urls(feed_url) do
+    uri = URI.parse(feed_url)
+    port = if uri.port == URI.default_port(uri.scheme), do: nil, else: uri.port
+    webcal = URI.to_string(%URI{uri | scheme: "webcal", port: port})
+
+    %{
+      webcal: webcal,
+      google: "https://calendar.google.com/calendar/r?cid=" <> URI.encode_www_form(webcal)
+    }
   end
 
   @impl true

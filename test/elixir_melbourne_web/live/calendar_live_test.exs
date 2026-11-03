@@ -3,6 +3,8 @@ defmodule ElixirMelbourneWeb.CalendarLiveTest do
 
   import Phoenix.LiveViewTest
 
+  alias ElixirMelbourneWeb.CalendarLive
+
   test "explains how to subscribe and links the feed", %{conn: conn} do
     {:ok, view, html} = live(conn, ~p"/calendar")
 
@@ -16,5 +18,13 @@ defmodule ElixirMelbourneWeb.CalendarLiveTest do
            )
 
     assert html =~ ~s(href="/calendar")
+  end
+
+  test "subscribe links for a production feed URL drop the default port" do
+    assert CalendarLive.subscribe_urls("https://elixir.melbourne/calendar.ics") == %{
+             webcal: "webcal://elixir.melbourne/calendar.ics",
+             google:
+               "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Felixir.melbourne%2Fcalendar.ics"
+           }
   end
 end
