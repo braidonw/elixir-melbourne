@@ -12,11 +12,9 @@ defmodule ElixirMelbourneWeb.HomeLive do
   def mount(_params, _session, socket) do
     now = DateTime.utc_now()
 
-    {next_event, other_events} =
-      case Events.list_upcoming_events(now) do
-        [] -> {nil, []}
-        [next_event | other_events] -> {next_event, other_events}
-      end
+    upcoming = Events.list_upcoming_events(now)
+    next_event = Enum.find(upcoming, &(&1.state == :published))
+    other_events = List.delete(upcoming, next_event)
 
     next_talks = if next_event, do: Events.list_talks_for_event(next_event), else: []
     recent_talks = Events.list_recent_talks(now, @recent_talks_limit)
@@ -98,6 +96,7 @@ defmodule ElixirMelbourneWeb.HomeLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
       <div class="flex flex-col gap-16">
+        <.welcome :if={!@next_event} next_event?={false} />
         <section
           :if={@next_event}
           id="next-event"
@@ -227,27 +226,35 @@ defmodule ElixirMelbourneWeb.HomeLive do
             <.talk_card :for={{_id, talk} <- @streams.recent_talks} talk={talk} />
           </div>
         </section>
-        <section aria-labelledby="welcome" class="flex flex-col gap-6">
-          <h1 :if={!@next_event} id="welcome" class="text-4xl leading-tight sm:text-6xl">
-            Elixir Melbourne
-          </h1>
-          <h2 :if={@next_event} id="welcome" class="text-3xl">About Elixir Melbourne</h2>
-          <p class="max-w-2xl text-xl text-muted">
-            A free monthly meetup for anyone who writes, learns or is curious about Elixir.
-          </p>
-          <div
-            :if={!@next_event}
-            id="next-event-empty"
-            class="card card-border max-w-2xl border-base-300 bg-white"
-          >
-            <div class="card-body items-start">
-              <span class="badge border-0 bg-accent-light font-semibold">Next Event</span>
-              <p class="text-lg">The Next Event will be announced here.</p>
-            </div>
-          </div>
-        </section>
+        <.welcome :if={@next_event} next_event?={true} />
       </div>
     </Layouts.app>
+    """
+  end
+
+  attr :next_event?, :boolean, required: true
+
+  defp welcome(assigns) do
+    ~H"""
+    <section aria-labelledby="welcome" class="flex flex-col gap-6">
+      <h1 :if={!@next_event?} id="welcome" class="text-4xl leading-tight sm:text-6xl">
+        Elixir Melbourne
+      </h1>
+      <h2 :if={@next_event?} id="welcome" class="text-3xl">About Elixir Melbourne</h2>
+      <p class="max-w-2xl text-xl text-muted">
+        A free monthly meetup for anyone who writes, learns or is curious about Elixir.
+      </p>
+      <div
+        :if={!@next_event?}
+        id="next-event-empty"
+        class="card card-border max-w-2xl border-base-300 bg-white"
+      >
+        <div class="card-body items-start">
+          <span class="badge border-0 bg-accent-light font-semibold">Next Event</span>
+          <p class="text-lg">The Next Event will be announced here.</p>
+        </div>
+      </div>
+    </section>
     """
   end
 end

@@ -301,5 +301,147 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
       assert has_element?(view, "#event-state", "Published")
       refute has_element?(view, "#publish-event")
     end
+
+    test "cancels a Published Event that has not ended", %{conn: conn} do
+      event = event_fixture(%{state: :published})
+      {:ok, view, _html} = live(conn, ~p"/co-host/events/#{event.id}")
+
+      assert has_element?(view, "#cancel-event[data-confirm]", "Cancel Event")
+      view |> element("#cancel-event") |> render_click()
+
+      assert has_element?(view, "#event-state", "Cancelled")
+      refute has_element?(view, "#cancel-event")
+      assert has_element?(view, "#edit-event")
+      assert Repo.get!(Event, event.id).state == :cancelled
+    end
+
+    test "a Draft and a Past Published Event have no Cancel button", %{conn: conn} do
+      draft = event_fixture()
+      starts_at = DateTime.add(DateTime.utc_now(:second), -7, :day)
+
+      past =
+        event_fixture(%{
+          state: :published,
+          starts_at: starts_at,
+          ends_at: DateTime.add(starts_at, 3, :hour)
+        })
+
+      {:ok, draft_view, _html} = live(conn, ~p"/co-host/events/#{draft.id}")
+      {:ok, past_view, _html} = live(conn, ~p"/co-host/events/#{past.id}")
+
+      refute has_element?(draft_view, "#cancel-event")
+      refute has_element?(past_view, "#cancel-event")
+    end
+
+    test "cancelling an Event that is no longer Published flashes an error", %{conn: conn} do
+      event = event_fixture(%{state: :published})
+      {:ok, view, _html} = live(conn, ~p"/co-host/events/#{event.id}")
+
+      Repo.update_all(from(e in Event, where: e.id == ^event.id), set: [state: :cancelled])
+
+      view |> element("#cancel-event") |> render_click()
+
+      assert has_element?(view, "#flash-error", "Only Published Events can be Cancelled.")
+      assert has_element?(view, "#event-state", "Cancelled")
+      refute has_element?(view, "#cancel-event")
+    end
+
+    test "cancelling an Event that has ended since the page opened flashes an error", %{
+      conn: conn
+    } do
+      event = event_fixture(%{state: :published})
+      {:ok, view, _html} = live(conn, ~p"/co-host/events/#{event.id}")
+
+      ended_at = DateTime.add(DateTime.utc_now(:second), -1, :hour)
+
+      Repo.update_all(from(e in Event, where: e.id == ^event.id),
+        set: [starts_at: DateTime.add(ended_at, -3, :hour), ends_at: ended_at]
+      )
+
+      view |> element("#cancel-event") |> render_click()
+
+      assert has_element?(view, "#flash-error", "This Event has already ended.")
+      assert has_element?(view, "#event-state", "Published")
+      assert Repo.get!(Event, event.id).state == :published
+    end
+
+    test "a stale page refuses a revoked Co-host cancelling", %{conn: conn, co_host: co_host} do
+      event = event_fixture(%{state: :published})
+      {:ok, view, _html} = live(conn, ~p"/co-host/events/#{event.id}")
+
+      other = member_fixture(%{co_host: true})
+      assert {:ok, _} = Accounts.revoke_co_host(Scope.for_member(other), co_host)
+
+      view |> element("#cancel-event") |> render_click()
+
+      {path, flash} = assert_redirect(view)
+      assert path == "/"
+      assert flash["error"] == "Only Co-hosts can open that page."
+      assert Repo.get!(Event, event.id).state == :published
+    end
+
+    test "duplicates an Event into a prefilled New Event form and saves a Draft", %{conn: conn} do
+      venue = venue_fixture(%{name: "Fed Square Hub"})
+
+      original =
+        event_fixture(%{
+          title: "September meetup",
+          description: "Talks and pizza.",
+          venue_id: venue.id,
+          stream_url: "https://stream.example.com/live",
+          state: :published,
+          published_at: ~U[2026-09-01 00:00:00Z],
+          starts_at: ~U[2026-09-24 08:00:00Z],
+          ends_at: ~U[2026-09-24 11:00:00Z]
+        })
+
+      talk_fixture(original)
+
+      {:ok, show, _html} = live(conn, ~p"/co-host/events/#{original.id}")
+
+      assert has_element?(
+               show,
+               ~s(#duplicate-event[href="/co-host/events/new?from=#{original.id}"])
+             )
+
+      {:ok, form_view, _html} =
+        show |> element("#duplicate-event") |> render_click() |> follow_redirect(conn)
+
+      assert has_element?(form_view, "h1", "New Event (copy of September meetup)")
+      assert has_element?(form_view, ~s(#event_title[value="September meetup"]))
+      assert has_element?(form_view, ~s(#event_venue_id option[selected][value="#{venue.id}"]))
+
+      assert has_element?(
+               form_view,
+               ~s(#event_stream_url[value="https://stream.example.com/live"])
+             )
+
+      assert has_element?(form_view, ~s(#event_starts_at_local[value="2026-10-22T18:00"]))
+      assert has_element?(form_view, ~s(#event_ends_at_local[value="2026-10-22T21:00"]))
+      assert Repo.aggregate(Event, :count) == 1
+
+      {:ok, copy_view, _html} =
+        form_view |> form("#event-form") |> render_submit() |> follow_redirect(conn)
+
+      assert has_element?(copy_view, "#flash-info", "Draft created.")
+      assert has_element?(copy_view, "#event-state", "Draft")
+      assert has_element?(copy_view, "#talks-empty")
+
+      copy = Repo.one!(from e in Event, where: e.id != ^original.id)
+      assert copy.title == "September meetup"
+      assert copy.state == :draft
+      assert copy.published_at == nil
+      assert copy.starts_at == ~U[2026-10-22 07:00:00Z]
+      assert Repo.get!(Event, original.id).state == :published
+    end
+
+    test "every Event, whatever its state, can be duplicated", %{conn: conn} do
+      for state <- [:draft, :cancelled] do
+        event = event_fixture(%{state: state})
+        {:ok, view, _html} = live(conn, ~p"/co-host/events/#{event.id}")
+
+        assert has_element?(view, "#duplicate-event")
+      end
+    end
   end
 end

@@ -13,6 +13,7 @@ defmodule ElixirMelbourne.Events do
   alias ElixirMelbourne.Accounts.Member
   alias ElixirMelbourne.Accounts.Scope
   alias ElixirMelbourne.Events.Event
+  alias ElixirMelbourne.Events.MelbourneTime
   alias ElixirMelbourne.Events.Rsvp
   alias ElixirMelbourne.Events.Talk
   alias ElixirMelbourne.Events.Venue
@@ -77,7 +78,7 @@ defmodule ElixirMelbourne.Events do
   end
 
   @doc """
-  Lists Published Events that have not ended, earliest start first.
+  Lists Published and Cancelled Events that have not ended, earliest start first.
   """
   @spec list_upcoming_events(DateTime.t()) :: [Event.t()]
   def list_upcoming_events(now \\ DateTime.utc_now()) do
@@ -85,7 +86,7 @@ defmodule ElixirMelbourne.Events do
   end
 
   @doc """
-  Lists Published Events that have ended, newest start first.
+  Lists Published and Cancelled Events that have ended, newest start first.
   """
   @spec list_past_events(DateTime.t()) :: [Event.t()]
   def list_past_events(now \\ DateTime.utc_now()) do
@@ -93,7 +94,7 @@ defmodule ElixirMelbourne.Events do
 
     Repo.all(
       from e in Event,
-        where: e.state == :published and e.ends_at <= ^now,
+        where: e.state in [:published, :cancelled] and e.ends_at <= ^now,
         order_by: [desc: e.starts_at, desc: e.id],
         preload: :venue
     )
@@ -103,7 +104,7 @@ defmodule ElixirMelbourne.Events do
     now = DateTime.truncate(now, :second)
 
     from e in Event,
-      where: e.state == :published and e.ends_at > ^now,
+      where: e.state in [:published, :cancelled] and e.ends_at > ^now,
       order_by: [asc: e.starts_at, asc: e.id],
       preload: :venue
   end
@@ -140,10 +141,67 @@ defmodule ElixirMelbourne.Events do
           |> Changeset.change(state: :published, published_at: DateTime.utc_now(:second))
           |> Repo.update()
 
-        %Event{state: :published} ->
+        %Event{state: state} when state in [:published, :cancelled] ->
           {:error, :not_draft}
       end
     end)
+  end
+
+  @doc """
+  Whether an Event can be Cancelled. Only a Published Event that has not ended can.
+  """
+  @spec cancellable?(Event.t(), DateTime.t()) :: boolean()
+  def cancellable?(%Event{} = event, %DateTime{} = now) do
+    event.state == :published and DateTime.compare(event.ends_at, now) == :gt
+  end
+
+  @doc """
+  Moves a Published Event that has not ended to Cancelled. Nothing is sent and RSVPs are kept.
+  """
+  @spec cancel_event(Scope.t(), Event.t()) ::
+          {:ok, Event.t()} | {:error, :not_co_host | :not_published | :ended}
+  def cancel_event(%Scope{} = actor, %Event{id: id}) do
+    as_co_host(actor, fn ->
+      now = DateTime.utc_now()
+
+      case Repo.preload(Repo.get!(Event, id), :venue) do
+        %Event{state: :published} = event ->
+          if cancellable?(event, now) do
+            event |> Changeset.change(state: :cancelled) |> Repo.update()
+          else
+            {:error, :ended}
+          end
+
+        %Event{state: state} when state in [:draft, :cancelled] ->
+          {:error, :not_published}
+      end
+    end)
+  end
+
+  @duplicate_shift_days 28
+
+  @doc """
+  Builds an unsaved Event from an existing one, four weeks later in Melbourne time.
+
+  Copies the title, description, Venue and stream link. Talks and RSVPs are not copied.
+  """
+  @spec duplicate_event(Event.t()) :: Event.t()
+  def duplicate_event(%Event{} = event) do
+    %Event{
+      title: event.title,
+      description: event.description,
+      venue_id: event.venue_id,
+      stream_url: event.stream_url,
+      starts_at_local: shift_local(event.starts_at),
+      ends_at_local: shift_local(event.ends_at)
+    }
+  end
+
+  defp shift_local(utc) do
+    utc
+    |> MelbourneTime.to_local()
+    |> DateTime.to_naive()
+    |> NaiveDateTime.add(@duplicate_shift_days, :day)
   end
 
   ## Talks

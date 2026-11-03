@@ -24,6 +24,16 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Form do
     |> assign(:form, to_form(Events.change_event(event)))
   end
 
+  defp apply_action(socket, :new, %{"from" => id}) do
+    original = Events.get_event!(socket.assigns.current_scope, id)
+    event = Events.duplicate_event(original)
+
+    socket
+    |> assign(:page_title, "New Event (copy of #{original.title})")
+    |> assign(:event, event)
+    |> assign(:form, to_form(Events.change_event(event)))
+  end
+
   defp apply_action(socket, :new, _params) do
     event = %Event{}
 

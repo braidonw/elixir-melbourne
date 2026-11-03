@@ -14,7 +14,7 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
     starts_at = DateTime.add(DateTime.utc_now(:second), days, :day)
     attrs = Map.merge(%{starts_at: starts_at, ends_at: DateTime.add(starts_at, 3, :hour)}, attrs)
 
-    event_fixture(Map.put(attrs, :state, :published))
+    event_fixture(Map.put_new(attrs, :state, :published))
   end
 
   defp draft_in(days, attrs) do
@@ -98,6 +98,50 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
       assert has_element?(view, ~s(#next-event-link[href="/events/#{published.id}"]))
       refute has_element?(view, "#event-card-#{draft.id}")
       refute has_element?(view, "#other-events")
+    end
+  end
+
+  describe "home with a Cancelled Event" do
+    test "marks a Cancelled Upcoming Event's card and keeps the next Published Event as the hero",
+         %{conn: conn} do
+      cancelled = upcoming(%{title: "Cancelled meetup", state: :cancelled})
+
+      next =
+        upcoming(%{
+          title: "Public meetup",
+          starts_at: DateTime.add(cancelled.starts_at, 10, :day),
+          ends_at: DateTime.add(cancelled.ends_at, 10, :day)
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, "#next-event h1", next.title)
+      assert has_element?(view, "#event-card-#{cancelled.id}")
+      assert has_element?(view, "#event-card-cancelled-#{cancelled.id}", "Cancelled")
+      refute has_element?(view, "#event-card-#{next.id}")
+    end
+
+    test "shows no hero when the only Upcoming Event is Cancelled", %{conn: conn} do
+      cancelled = upcoming(%{state: :cancelled})
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, "h1#welcome")
+      assert has_element?(view, "#next-event-empty")
+      refute has_element?(view, "#next-event")
+      assert has_element?(view, "#event-card-cancelled-#{cancelled.id}")
+      assert has_element?(view, "#other-events h2")
+    end
+
+    test "the welcome heading comes before the Upcoming section when there is no hero", %{
+      conn: conn
+    } do
+      upcoming(%{state: :cancelled})
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, ~s(section[aria-labelledby="welcome"] ~ #other-events))
+      refute has_element?(view, ~s(#other-events ~ section[aria-labelledby="welcome"]))
     end
   end
 
@@ -389,6 +433,45 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
       {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
 
       assert has_element?(view, "#event-title", "Already happened")
+    end
+
+    test "a Cancelled Event shows a notice and closed RSVPs", %{conn: conn} do
+      event =
+        upcoming(%{state: :cancelled, stream_url: "https://stream.example.com/live"})
+
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+
+      assert has_element?(
+               view,
+               ~s(#event-cancelled[role="alert"]),
+               "This Event has been cancelled."
+             )
+
+      assert has_element?(view, "#rsvp-closed")
+      refute has_element?(view, "#event-stream")
+    end
+
+    test "a Talk on a Cancelled Event stays on its Event page and its Talk page opens", %{
+      conn: conn
+    } do
+      event = upcoming(%{state: :cancelled})
+      talk = talk_fixture(event, %{title: "Still happening in spirit"})
+
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+      assert has_element?(view, "#talk-link-#{talk.id}", "Still happening in spirit")
+
+      {:ok, talk_view, _html} =
+        view |> element("#talk-link-#{talk.id}") |> render_click() |> follow_redirect(conn)
+
+      assert has_element?(talk_view, "#talk-title", "Still happening in spirit")
+    end
+
+    test "a Published Event has no cancelled notice", %{conn: conn} do
+      event = upcoming()
+
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+
+      refute has_element?(view, "#event-cancelled")
     end
 
     test "a Draft is a 404 for a visitor and a non-Co-host Member", %{conn: conn} do
