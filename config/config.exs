@@ -11,6 +11,8 @@ config :elixir_melbourne,
   ecto_repos: [ElixirMelbourne.Repo],
   generators: [timestamp_type: :utc_datetime]
 
+config :elixir_melbourne, ElixirMelbourne.Repo, default_transaction_mode: :immediate
+
 config :elixir_melbourne, Oban,
   engine: Oban.Engines.Lite,
   repo: ElixirMelbourne.Repo,

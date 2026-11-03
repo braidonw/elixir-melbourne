@@ -3,8 +3,7 @@ import Config
 # Configure your database
 config :elixir_melbourne, ElixirMelbourne.Repo,
   database: Path.expand("../elixir_melbourne_test.db", __DIR__),
-  pool: Ecto.Adapters.SQL.Sandbox,
-  pool_size: 5
+  pool: Ecto.Adapters.SQL.Sandbox
 
 # We don't run a server during test. If one is required,
 # you can enable the server option below.
