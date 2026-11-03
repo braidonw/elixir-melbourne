@@ -4,6 +4,6 @@ The website for the Elixir Melbourne meetup. Planning lives in the issue labelle
 
 ## First Co-host
 
-After the first deploy, a Member signs in with GitHub, then grant them the Co-host flag from the container terminal. They can grant the flag to other Members from the Co-host pages.
+After the first deploy, the first Co-host signs in with GitHub, then runs this from the container terminal with their email. They can grant the flag to other Members from the Co-host pages.
 
     /app/bin/elixir_melbourne eval 'ElixirMelbourne.Release.grant_co_host("someone@example.com")'
