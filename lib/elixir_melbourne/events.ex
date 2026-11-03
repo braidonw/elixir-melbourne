@@ -179,6 +179,37 @@ defmodule ElixirMelbourne.Events do
     )
   end
 
+  @doc """
+  Lists the Talks on Published Events, newest Event first, with their Event and Speakers.
+  """
+  @spec list_archive_talks() :: [Talk.t()]
+  def list_archive_talks do
+    Repo.all(
+      from t in Talk,
+        join: e in assoc(t, :event),
+        where: e.state == :published,
+        order_by: [desc: e.starts_at, desc: e.id, asc: t.id],
+        preload: [:event, speakers: :member]
+    )
+  end
+
+  @doc """
+  Lists up to `limit` Talks from Published Events that have ended, newest Event first.
+  """
+  @spec list_recent_talks(DateTime.t(), pos_integer()) :: [Talk.t()]
+  def list_recent_talks(now, limit) do
+    now = DateTime.truncate(now, :second)
+
+    Repo.all(
+      from t in Talk,
+        join: e in assoc(t, :event),
+        where: e.state == :published and e.ends_at <= ^now,
+        order_by: [desc: e.starts_at, desc: e.id, asc: t.id],
+        limit: ^limit,
+        preload: [:event, speakers: :member]
+    )
+  end
+
   @spec change_talk(Talk.t(), map()) :: Changeset.t()
   def change_talk(%Talk{} = talk, attrs \\ %{}), do: Talk.co_host_changeset(talk, attrs)
 

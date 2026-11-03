@@ -5,6 +5,8 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
   import ElixirMelbourne.AccountsFixtures
   import ElixirMelbourne.EventsFixtures
 
+  alias ElixirMelbourne.Events.Speaker
+
   defp upcoming(attrs \\ %{}), do: published_in(7, attrs)
   defp past(attrs), do: published_in(-7, attrs)
 
@@ -96,6 +98,139 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
       assert has_element?(view, ~s(#next-event-link[href="/events/#{published.id}"]))
       refute has_element?(view, "#event-card-#{draft.id}")
       refute has_element?(view, "#other-events")
+    end
+  end
+
+  describe "home Talks" do
+    test "the hero lists the Next Event's Talks with the count and Speakers", %{conn: conn} do
+      next = upcoming()
+
+      other =
+        upcoming(%{
+          starts_at: DateTime.add(next.starts_at, 30, :day),
+          ends_at: DateTime.add(next.ends_at, 30, :day)
+        })
+
+      member = member_fixture(%{display_name: "Ada Lovelace"})
+
+      first =
+        talk_fixture(next, %{
+          title: "Supervision trees",
+          speakers: [%Speaker{member_id: member.id}]
+        })
+
+      second =
+        talk_fixture(next, %{
+          title: "Pattern matching",
+          speakers: [%Speaker{name: "Grace Hopper"}]
+        })
+
+      elsewhere = talk_fixture(other, %{title: "Later talk"})
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, "#next-event-talk-count", "2 Talks")
+
+      assert has_element?(
+               view,
+               ~s(#next-talk-link-#{first.id}[href="/talks/#{first.id}"]),
+               "Supervision trees"
+             )
+
+      assert has_element?(view, "#next-talk-speakers-#{first.id}", "Ada Lovelace")
+      assert has_element?(view, "#next-talk-link-#{second.id}", "Pattern matching")
+      assert has_element?(view, "#next-talk-speakers-#{second.id}", "Grace Hopper")
+      refute has_element?(view, "#next-talk-link-#{elsewhere.id}")
+    end
+
+    test "the Talk count is singular for one Talk and absent for none", %{conn: conn} do
+      next = upcoming()
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      refute has_element?(view, "#next-event-talk-count")
+      refute has_element?(view, "#next-talks")
+      refute has_element?(view, "#next-event-badges")
+
+      talk_fixture(next)
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, "#next-event-talk-count", "1 Talk")
+      refute has_element?(view, "#next-event-talk-count", "1 Talks")
+    end
+
+    test "a Hybrid Event is badged as Streamed", %{conn: conn} do
+      upcoming(%{stream_url: "https://stream.example.com/live"})
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, "#next-event-streamed", "Streamed")
+    end
+
+    test "an in-person only Event has no Streamed badge", %{conn: conn} do
+      upcoming()
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      refute has_element?(view, "#next-event-streamed")
+    end
+
+    test "Recent Talks lists Talks from ended Published Events and links to the archive", %{
+      conn: conn
+    } do
+      ended = past(%{title: "Last month"})
+      recent = talk_fixture(ended, %{title: "Recent topic"})
+      draft = draft_in(-14, %{})
+      hidden = talk_fixture(draft)
+      coming = talk_fixture(upcoming())
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(
+               view,
+               ~s(#recent-talks-list #talk-card-#{recent.id}[href="/talks/#{recent.id}"]),
+               "Recent topic"
+             )
+
+      assert has_element?(view, "#talk-card-#{recent.id}", "Last month")
+      assert has_element?(view, ~s(#all-talks-link[href="/talks"]))
+      refute has_element?(view, "#talk-card-#{hidden.id}")
+      refute has_element?(view, "#talk-card-#{coming.id}")
+    end
+
+    test "Recent Talks is hidden when there are none", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      refute has_element?(view, "#recent-talks")
+    end
+
+    test "Recent Talks shows at most six Talks", %{conn: conn} do
+      ended = past(%{})
+      [seventh | shown] = Enum.reverse(for _ <- 1..7, do: talk_fixture(ended))
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      for talk <- shown do
+        assert has_element?(view, "#recent-talks-list #talk-card-#{talk.id}")
+      end
+
+      refute has_element?(view, "#talk-card-#{seventh.id}")
+    end
+
+    test "a Draft Event's Talks are in neither the hero nor Recent Talks", %{conn: conn} do
+      draft = draft_in(3, %{title: "Secret draft"})
+      published = upcoming(%{title: "Public meetup"})
+      old_draft = draft_in(-14, %{})
+      hidden = talk_fixture(draft)
+      hidden_old = talk_fixture(old_draft)
+      visible = talk_fixture(published)
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, "#next-event-talk-count", "1 Talk")
+      assert has_element?(view, "#next-talk-link-#{visible.id}")
+      refute has_element?(view, "#next-talk-link-#{hidden.id}")
+      refute has_element?(view, "#talk-card-#{hidden_old.id}")
+      refute has_element?(view, "#recent-talks")
     end
   end
 
@@ -196,6 +331,56 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
       refute has_element?(view, "#event-stream")
       refute has_element?(view, "#event-map")
       refute has_element?(view, "#event-venue", "Getting in")
+    end
+
+    test "lists the Event's Talks with link, length, Speakers and abstract", %{conn: conn} do
+      event = upcoming()
+      member = member_fixture(%{display_name: "Ada Lovelace"})
+
+      full =
+        talk_fixture(event, %{
+          title: "Supervision trees",
+          abstract: "Let it crash.",
+          length: :full,
+          speakers: [
+            %Speaker{member_id: member.id},
+            %Speaker{name: "Grace Hopper", link_url: "https://example.com/grace"}
+          ]
+        })
+
+      lightning = talk_fixture(event, %{title: "Pattern matching", length: :lightning})
+      other = talk_fixture(upcoming(), %{title: "Elsewhere"})
+
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+
+      assert has_element?(
+               view,
+               ~s(#talk-link-#{full.id}[href="/talks/#{full.id}"]),
+               "Supervision trees"
+             )
+
+      assert has_element?(view, "#talk-length-#{full.id}", "Full")
+      assert has_element?(view, "#talk-length-#{lightning.id}", "Lightning")
+      assert has_element?(view, "#talk-speakers-#{full.id}", "Ada Lovelace")
+
+      assert has_element?(
+               view,
+               ~s(#talk-speakers-#{full.id} a[href="https://example.com/grace"]),
+               "Grace Hopper"
+             )
+
+      assert has_element?(view, "#talk-abstract-#{full.id}", "Let it crash.")
+      assert has_element?(view, "#talk-link-#{lightning.id}")
+      refute has_element?(view, "#talk-link-#{other.id}")
+      refute has_element?(view, "#no-talks")
+    end
+
+    test "says so when the Event has no Talks", %{conn: conn} do
+      event = upcoming()
+
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+
+      assert has_element?(view, "#no-talks", "No Talks at this Event.")
     end
 
     test "a Past Event is still shown", %{conn: conn} do
