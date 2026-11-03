@@ -22,7 +22,7 @@ custom classes must fully style the input
 
 ### JS and CSS guidelines
 
-- **Use Tailwind CSS classes and custom CSS rules** to create polished, responsive, and visually stunning interfaces.
+- **Use daisyUI components and Tailwind CSS classes** to create polished, responsive, and visually stunning interfaces.
 - Tailwindcss v4 **no longer needs a tailwind.config.js** and uses a new import syntax in `app.css`:
 
       @import "tailwindcss" source(none);
@@ -32,7 +32,7 @@ custom classes must fully style the input
 
 - **Always use and maintain this import syntax** in the app.css file for projects generated with `phx.new`
 - **Never** use `@apply` when writing raw css
-- **Always** build UI from daisyUI components (navbar, menu, card, badge, footer, btn and so on), styled by the single custom theme in app.css. Use Tailwind utilities only for layout and spacing
+- **Always** build UI from daisyUI components (navbar, menu, card, badge, footer, btn and so on), styled by the custom theme in app.css. Use Tailwind utilities for layout, spacing and small adjustments with theme colours and type, and never hand-build a component daisyUI already provides
 - Out of the box **only the app.js and app.css bundles are supported**
   - You cannot reference an external vendor'd script `src` or link `href` in the layouts
   - You must import the vendor deps into app.js and app.css to use them
