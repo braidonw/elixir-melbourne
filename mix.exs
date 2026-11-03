@@ -68,7 +68,8 @@ defmodule ElixirMelbourne.MixProject do
       {:dns_cluster, "~> 0.2.0"},
       {:bandit, "~> 1.5"},
       {:oban, "~> 2.24"},
-      {:tz, "~> 0.28"}
+      {:tz, "~> 0.28"},
+      {:eqrcode, "~> 0.2.1"}
     ]
   end
 
