@@ -7,5 +7,13 @@ defmodule ElixirMelbourne.Accounts.Scope do
 
   defstruct member: nil
 
+  @type t :: %__MODULE__{member: Member.t() | nil}
+
   def for_member(%Member{} = member), do: %__MODULE__{member: member}
+
+  @doc """
+  Whether the scope's Member is a Co-host. Accepts a nil scope.
+  """
+  def co_host?(%__MODULE__{member: %Member{co_host: co_host}}), do: co_host
+  def co_host?(nil), do: false
 end

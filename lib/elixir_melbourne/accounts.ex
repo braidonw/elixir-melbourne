@@ -8,6 +8,7 @@ defmodule ElixirMelbourne.Accounts do
   alias Ecto.Changeset
   alias ElixirMelbourne.Accounts.Member
   alias ElixirMelbourne.Accounts.MemberToken
+  alias ElixirMelbourne.Accounts.Scope
   alias ElixirMelbourne.Repo
 
   @session_validity_in_days 14
@@ -92,6 +93,66 @@ defmodule ElixirMelbourne.Accounts do
   @spec change_github_registration(github_prefill(), map()) :: Changeset.t()
   def change_github_registration(prefill, attrs \\ %{}) do
     Member.github_registration_changeset(prefill, attrs)
+  end
+
+  @doc """
+  Lists Members by display name, ignoring case.
+  """
+  @spec list_members() :: [Member.t()]
+  def list_members do
+    Repo.all(from m in Member, order_by: fragment("? COLLATE NOCASE", m.display_name))
+  end
+
+  @spec get_member!(integer() | String.t()) :: Member.t()
+  def get_member!(id), do: Repo.get!(Member, id)
+
+  ## Co-hosts
+
+  @doc """
+  Grants the Co-host flag. Only a Co-host may do this, checked against the database.
+  """
+  @spec grant_co_host(Scope.t(), Member.t()) :: {:ok, Member.t()} | {:error, :not_co_host}
+  def grant_co_host(%Scope{} = actor, %Member{} = member) do
+    if co_host_in_database?(actor) do
+      {:ok, member |> Changeset.change(co_host: true) |> Repo.update!()}
+    else
+      {:error, :not_co_host}
+    end
+  end
+
+  @doc """
+  Revokes the Co-host flag. Only a Co-host may do this, checked against the database.
+
+  Returns the Member's session tokens so the caller can disconnect their open
+  LiveViews. The tokens stay valid and the Member stays signed in.
+  """
+  @spec revoke_co_host(Scope.t(), Member.t()) ::
+          {:ok, {Member.t(), [MemberToken.t()]}} | {:error, :not_co_host}
+  def revoke_co_host(%Scope{} = actor, %Member{} = member) do
+    if co_host_in_database?(actor) do
+      member = member |> Changeset.change(co_host: false) |> Repo.update!()
+      {:ok, {member, list_session_tokens(member)}}
+    else
+      {:error, :not_co_host}
+    end
+  end
+
+  @doc """
+  Grants the Co-host flag to the Member with the given email, for the release command.
+  """
+  @spec grant_co_host_by_email!(String.t()) :: Member.t()
+  def grant_co_host_by_email!(email) do
+    Repo.get_by!(Member, email: email)
+    |> Changeset.change(co_host: true)
+    |> Repo.update!()
+  end
+
+  defp co_host_in_database?(%Scope{member: %Member{id: id}}) do
+    Repo.exists?(from m in Member, where: m.id == ^id and m.co_host)
+  end
+
+  defp list_session_tokens(%Member{id: id}) do
+    Repo.all(from t in MemberToken, where: t.member_id == ^id and t.context == "session")
   end
 
   ## Session
