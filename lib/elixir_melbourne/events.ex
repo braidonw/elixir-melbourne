@@ -73,6 +73,46 @@ defmodule ElixirMelbourne.Events do
     end
   end
 
+  @doc """
+  Returns the earliest Published Event that has not ended, with its Venue, or nil.
+  """
+  @spec next_event(DateTime.t()) :: Event.t() | nil
+  def next_event(now \\ DateTime.utc_now()) do
+    Repo.one(from e in upcoming_query(now), limit: 1)
+  end
+
+  @doc """
+  Lists Published Events that have not ended, earliest start first.
+  """
+  @spec list_upcoming_events(DateTime.t()) :: [Event.t()]
+  def list_upcoming_events(now \\ DateTime.utc_now()) do
+    Repo.all(upcoming_query(now))
+  end
+
+  @doc """
+  Lists Published Events that have ended, newest start first.
+  """
+  @spec list_past_events(DateTime.t()) :: [Event.t()]
+  def list_past_events(now \\ DateTime.utc_now()) do
+    now = DateTime.truncate(now, :second)
+
+    Repo.all(
+      from e in Event,
+        where: e.state == :published and e.ends_at <= ^now,
+        order_by: [desc: e.starts_at],
+        preload: :venue
+    )
+  end
+
+  defp upcoming_query(now) do
+    now = DateTime.truncate(now, :second)
+
+    from e in Event,
+      where: e.state == :published and e.ends_at > ^now,
+      order_by: [asc: e.starts_at],
+      preload: :venue
+  end
+
   @spec change_event(Event.t(), map()) :: Changeset.t()
   def change_event(%Event{} = event, attrs \\ %{}), do: Event.changeset(event, attrs)
 
