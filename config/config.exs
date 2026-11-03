@@ -7,6 +7,21 @@
 # General application configuration
 import Config
 
+config :elixir_melbourne, :scopes,
+  member: [
+    default: true,
+    module: ElixirMelbourne.Accounts.Scope,
+    assign_key: :current_scope,
+    access_path: [:member, :id],
+    schema_key: :member_id,
+    schema_type: :id,
+    schema_table: :members,
+    test_data_fixture: ElixirMelbourne.AccountsFixtures,
+    test_setup_helper: :register_and_log_in_member
+  ]
+
+config :elixir_melbourne, :github_client, ElixirMelbourne.GitHub.Client
+
 config :elixir_melbourne,
   ecto_repos: [ElixirMelbourne.Repo],
   generators: [timestamp_type: :utc_datetime]
