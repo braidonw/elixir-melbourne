@@ -201,7 +201,7 @@ defmodule ElixirMelbourneWeb.EventComponents do
           </ul>
           <.link
             navigate={~p"/events/#{@event_id}" <> "#attendee-list"}
-            class="inline-flex min-h-11 items-center font-semibold underline"
+            class="inline-flex min-h-11 items-center font-semibold text-primary-content underline"
           >
             See who is coming
           </.link>
