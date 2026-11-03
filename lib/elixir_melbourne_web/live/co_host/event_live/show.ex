@@ -24,7 +24,10 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Show do
         {:noreply, assign(socket, :event, event)}
 
       {:error, :not_draft} ->
-        {:noreply, put_flash(socket, :error, "That Event is already Published.")}
+        {:noreply,
+         socket
+         |> assign(:event, Events.get_event!(scope, event.id))
+         |> put_flash(:info, "This Event is already Published.")}
 
       {:error, :not_co_host} ->
         {:noreply, MemberAuth.refuse_not_co_host(socket)}
@@ -46,7 +49,7 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Show do
             id="event-state"
             class={["badge", @event.state == :published && "badge-primary"]}
           >
-            {state_label(@event.state)}
+            {Phoenix.Naming.humanize(@event.state)}
           </span>
         </div>
         <dl class="flex flex-col gap-1">
@@ -90,7 +93,4 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Show do
     </Layouts.app>
     """
   end
-
-  defp state_label(:draft), do: "Draft"
-  defp state_label(:published), do: "Published"
 end

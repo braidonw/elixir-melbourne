@@ -8,7 +8,7 @@ defmodule ElixirMelbourneWeb.CoHost.VenueLive.Index do
     {:ok,
      socket
      |> assign(:page_title, "Venues")
-     |> assign(:venues, Events.list_venues())}
+     |> stream(:venues, Events.list_venues())}
   end
 
   @impl true
@@ -24,10 +24,10 @@ defmodule ElixirMelbourneWeb.CoHost.VenueLive.Index do
           </.button>
         </div>
         <div class="overflow-x-auto">
-          <.table id="venues" rows={@venues}>
-            <:col :let={venue} label="Name">{venue.name}</:col>
-            <:col :let={venue} label="Address">{venue.address}</:col>
-            <:action :let={venue}>
+          <.table id="venues" rows={@streams.venues}>
+            <:col :let={{_id, venue}} label="Name">{venue.name}</:col>
+            <:col :let={{_id, venue}} label="Address">{venue.address}</:col>
+            <:action :let={{_id, venue}}>
               <.link
                 id={"edit-venue-#{venue.id}"}
                 navigate={~p"/co-host/venues/#{venue.id}/edit"}

@@ -74,7 +74,7 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
 
       assert has_element?(view, "#venue-form", "can't be blank")
 
-      {:ok, index, html} =
+      {:ok, index, _html} =
         view
         |> form("#venue-form",
           venue: %{
@@ -87,7 +87,7 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
         |> render_submit()
         |> follow_redirect(conn, ~p"/co-host/venues")
 
-      assert html =~ "Venue created."
+      assert has_element?(index, "#flash-info", "Venue created.")
       assert has_element?(index, "#venues td", "Fed Square Hub")
       assert has_element?(index, "#venues td", "Federation Square, Melbourne")
 
@@ -98,14 +98,13 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
     test "rejects a non-https map link", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/co-host/venues/new")
 
-      html =
-        view
-        |> form("#venue-form",
-          venue: %{name: "V", address: "A", map_url: "http://maps.example.com"}
-        )
-        |> render_submit()
+      view
+      |> form("#venue-form",
+        venue: %{name: "V", address: "A", map_url: "http://maps.example.com"}
+      )
+      |> render_submit()
 
-      assert html =~ "must be an https link"
+      assert has_element?(view, "#venue-form", "must be an https link")
       assert Repo.aggregate(Venue, :count) == 0
     end
 
@@ -116,13 +115,13 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
       {:ok, form_view, _html} =
         index |> element("#edit-venue-#{venue.id}") |> render_click() |> follow_redirect(conn)
 
-      {:ok, index, html} =
+      {:ok, index, _html} =
         form_view
         |> form("#venue-form", venue: %{name: "New name"})
         |> render_submit()
         |> follow_redirect(conn, ~p"/co-host/venues")
 
-      assert html =~ "Venue updated."
+      assert has_element?(index, "#flash-info", "Venue updated.")
       assert has_element?(index, "#venues td", "New name")
       refute has_element?(index, "#venues td", "Old name")
     end
@@ -134,7 +133,7 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
       assert has_element?(view, "label", "Starts (Melbourne time)")
       assert has_element?(view, "label", "Ends (Melbourne time)")
 
-      {:ok, show, html} =
+      {:ok, show, _html} =
         view
         |> form("#event-form",
           event: %{
@@ -148,7 +147,7 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
         |> render_submit()
         |> follow_redirect(conn)
 
-      assert html =~ "Draft created."
+      assert has_element?(show, "#flash-info", "Draft created.")
       event = Repo.get_by!(Event, title: "November meetup")
       assert event.state == :draft
       assert event.starts_at == ~U[2026-11-18 07:00:00Z]
@@ -165,7 +164,7 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
       assert has_element?(form_view, ~s(#event_starts_at_local[value="2026-11-18T18:00"]))
       assert has_element?(form_view, ~s(#event_ends_at_local[value="2026-11-18T21:00"]))
 
-      {:ok, show, html} =
+      {:ok, show, _html} =
         form_view
         |> form("#event-form",
           event: %{title: "Renamed meetup", ends_at_local: "2026-11-18T22:00"}
@@ -173,7 +172,7 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
         |> render_submit()
         |> follow_redirect(conn)
 
-      assert html =~ "Event updated."
+      assert has_element?(show, "#flash-info", "Event updated.")
       assert has_element?(show, "#event-title", "Renamed meetup")
       assert has_element?(show, "#event-when", "6:00pm to 10:00pm")
 
@@ -202,20 +201,24 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
       venue = venue_fixture()
       {:ok, view, _html} = live(conn, ~p"/co-host/events/new")
 
-      html =
-        view
-        |> form("#event-form",
-          event: %{
-            title: "T",
-            description: "D",
-            starts_at_local: "2026-10-04T02:30",
-            ends_at_local: "2026-10-04T05:00",
-            venue_id: venue.id
-          }
-        )
-        |> render_submit()
+      view
+      |> form("#event-form",
+        event: %{
+          title: "T",
+          description: "D",
+          starts_at_local: "2026-10-04T02:30",
+          ends_at_local: "2026-10-04T05:00",
+          venue_id: venue.id
+        }
+      )
+      |> render_submit()
 
-      assert html =~ "falls in a daylight saving change, pick another time"
+      assert has_element?(
+               view,
+               "#event-form",
+               "falls in a daylight saving change, pick another time"
+             )
+
       assert Repo.aggregate(Event, :count) == 0
     end
 
@@ -241,8 +244,8 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
       assert has_element?(view, "#event-state-#{published.id}", "Published")
       assert has_element?(view, ~s(#events a[href="/co-host/events/#{draft.id}"]), "Later draft")
 
-      html = render(view)
-      assert :binary.match(html, "Later draft") < :binary.match(html, "Earlier event")
+      assert has_element?(view, "#events tr:first-child", "Later draft")
+      assert has_element?(view, "#events tr:last-child", "Earlier event")
     end
 
     test "a stale page refuses a revoked Co-host", %{conn: conn, co_host: co_host} do
@@ -266,9 +269,11 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
 
       Repo.update_all(from(e in Event, where: e.id == ^event.id), set: [state: :published])
 
-      html = view |> element("#publish-event") |> render_click()
+      view |> element("#publish-event") |> render_click()
 
-      assert html =~ "That Event is already Published."
+      assert has_element?(view, "#flash-info", "This Event is already Published.")
+      assert has_element?(view, "#event-state", "Published")
+      refute has_element?(view, "#publish-event")
     end
   end
 end

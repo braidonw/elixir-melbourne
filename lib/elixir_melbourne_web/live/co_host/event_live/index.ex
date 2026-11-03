@@ -9,7 +9,7 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Index do
     {:ok,
      socket
      |> assign(:page_title, "Events")
-     |> assign(:events, Events.list_events())}
+     |> stream(:events, Events.list_events())}
   end
 
   @impl true
@@ -25,21 +25,25 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Index do
           </.button>
         </div>
         <div class="overflow-x-auto">
-          <.table id="events" rows={@events}>
-            <:col :let={event} label="Title">
-              <.link navigate={~p"/co-host/events/#{event.id}"} class="font-semibold">
-                {event.title}
-              </.link>
+          <.table id="events" rows={@streams.events}>
+            <:col :let={{_id, event}} label="Title">
+              <div class="flex flex-wrap items-center gap-2">
+                <.link navigate={~p"/co-host/events/#{event.id}"} class="font-semibold">
+                  {event.title}
+                </.link>
+                <span
+                  id={"event-state-#{event.id}"}
+                  class={["badge whitespace-nowrap", event.state == :published && "badge-primary"]}
+                >
+                  {Phoenix.Naming.humanize(event.state)}
+                </span>
+              </div>
             </:col>
-            <:col :let={event} label="When">{EventTime.range(event.starts_at, event.ends_at)}</:col>
-            <:col :let={event} label="Venue">{event.venue.name}</:col>
-            <:col :let={event} label="State">
-              <span
-                id={"event-state-#{event.id}"}
-                class={["badge", event.state == :published && "badge-primary"]}
-              >
-                {state_label(event.state)}
-              </span>
+            <:col :let={{_id, event}} label="When">
+              {EventTime.range(event.starts_at, event.ends_at)}
+            </:col>
+            <:col :let={{_id, event}} label="Venue" class="hidden sm:table-cell">
+              {event.venue.name}
             </:col>
           </.table>
         </div>
@@ -47,7 +51,4 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Index do
     </Layouts.app>
     """
   end
-
-  defp state_label(:draft), do: "Draft"
-  defp state_label(:published), do: "Published"
 end
