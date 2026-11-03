@@ -106,6 +106,24 @@ defmodule ElixirMelbourne.Accounts do
   @spec get_member!(integer() | String.t()) :: Member.t()
   def get_member!(id), do: Repo.get!(Member, id)
 
+  ## Profile
+
+  @spec change_profile(Member.t(), map()) :: Changeset.t()
+  def change_profile(%Member{} = member, attrs \\ %{}) do
+    Member.profile_changeset(member, attrs)
+  end
+
+  @doc """
+  Updates the signed-in Member's own profile, loading the Member fresh from the database.
+  """
+  @spec update_profile(Scope.t(), map()) :: {:ok, Member.t()} | {:error, Changeset.t()}
+  def update_profile(%Scope{member: %Member{id: id}}, attrs) do
+    Member
+    |> Repo.get!(id)
+    |> Member.profile_changeset(attrs)
+    |> Repo.update()
+  end
+
   ## Co-hosts
 
   @doc """

@@ -10,6 +10,16 @@ defmodule ElixirMelbourne.Accounts.Member do
     field :announcements, :boolean, default: true
     field :reminders, :boolean, default: true
     field :co_host, :boolean, default: false
+    field :role, :string
+    field :company, :string
+    field :linkedin_url, :string
+    field :social_url, :string
+    field :website_url, :string
+    field :hiring, :boolean, default: false
+    field :looking_for_work, :boolean, default: false
+    field :happy_to_mentor, :boolean, default: false
+    field :open_to_speaking, :boolean, default: false
+    field :visible, :boolean, default: false
 
     timestamps(type: :utc_datetime)
   end
@@ -38,6 +48,65 @@ defmodule ElixirMelbourne.Accounts.Member do
     |> validate_change(:github_url, &validate_github_url/2)
     |> unique_constraint(:email)
     |> unique_constraint(:github_id)
+  end
+
+  @profile_fields [
+    :display_name,
+    :role,
+    :company,
+    :github_url,
+    :linkedin_url,
+    :social_url,
+    :website_url,
+    :hiring,
+    :looking_for_work,
+    :happy_to_mentor,
+    :open_to_speaking,
+    :visible
+  ]
+
+  @doc """
+  A changeset for a Member editing their own profile.
+
+  Email, GitHub id, Co-host and the email preferences are never cast.
+  """
+  def profile_changeset(%__MODULE__{} = member, attrs) do
+    member
+    |> cast(attrs, @profile_fields)
+    |> validate_required([:display_name])
+    |> validate_length(:display_name, max: 80)
+    |> validate_length(:role, max: 80)
+    |> validate_length(:company, max: 80)
+    |> validate_length(:github_url, max: 200)
+    |> validate_length(:linkedin_url, max: 200)
+    |> validate_length(:social_url, max: 200)
+    |> validate_length(:website_url, max: 200)
+    |> validate_change(:github_url, &validate_github_url/2)
+    |> validate_change(:linkedin_url, &validate_https_url/2)
+    |> validate_change(:social_url, &validate_https_url/2)
+    |> validate_change(:website_url, &validate_https_url/2)
+  end
+
+  @status_labels [
+    hiring: "Hiring",
+    looking_for_work: "Looking for work",
+    happy_to_mentor: "Happy to mentor",
+    open_to_speaking: "Open to speaking"
+  ]
+
+  @doc """
+  The labels of the Statuses a Member has set, in a fixed order.
+  """
+  @spec status_labels(t()) :: [String.t()]
+  def status_labels(%__MODULE__{} = member) do
+    for {field, label} <- @status_labels, Map.fetch!(member, field), do: label
+  end
+
+  defp validate_https_url(field, url) do
+    case URI.new(url) do
+      {:ok, %URI{scheme: "https", host: host}} when host not in [nil, ""] -> []
+      _ -> [{field, "must be a https:// link"}]
+    end
   end
 
   defp validate_github_url(:github_url, url) do

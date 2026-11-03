@@ -370,6 +370,36 @@ defmodule ElixirMelbourne.Events do
     Map.merge(%{going: 0, maybe: 0}, Map.new(counts))
   end
 
+  @doc """
+  Lists the Visible Members who RSVPed Going or Maybe, by display name, ignoring case.
+
+  Only signed-in Members may see it. Only the fields the Attendee List shows are loaded.
+  """
+  @spec list_attendees(Scope.t(), Event.t()) :: %{going: [Member.t()], maybe: [Member.t()]}
+  def list_attendees(%Scope{member: %Member{}}, %Event{id: event_id}) do
+    rows =
+      Repo.all(
+        from r in Rsvp,
+          join: m in assoc(r, :member),
+          where: r.event_id == ^event_id and r.state in [:going, :maybe] and m.visible,
+          order_by: [fragment("? COLLATE NOCASE", m.display_name), m.id],
+          select:
+            {r.state,
+             struct(m, [
+               :id,
+               :display_name,
+               :role,
+               :hiring,
+               :looking_for_work,
+               :happy_to_mentor,
+               :open_to_speaking
+             ])}
+      )
+
+    grouped = Enum.group_by(rows, &elem(&1, 0), &elem(&1, 1))
+    %{going: Map.get(grouped, :going, []), maybe: Map.get(grouped, :maybe, [])}
+  end
+
   # SQLite reports foreign key failures without a constraint name, so assoc_constraint cannot match.
   defp validate_venue_exists(changeset) do
     venue_id = Changeset.get_change(changeset, :venue_id)
