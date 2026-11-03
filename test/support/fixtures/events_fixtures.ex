@@ -20,13 +20,15 @@ defmodule ElixirMelbourne.EventsFixtures do
   end
 
   def event_fixture(attrs \\ %{}) do
+    starts_at = DateTime.add(DateTime.utc_now(:second), 7, :day)
+
     attrs =
       attrs
       |> Enum.into(%{
         title: "Event #{System.unique_integer([:positive])}",
         description: "An evening of Elixir.",
-        starts_at: ~U[2026-11-18 07:00:00Z],
-        ends_at: ~U[2026-11-18 10:00:00Z],
+        starts_at: starts_at,
+        ends_at: DateTime.add(starts_at, 3, :hour),
         state: :draft
       })
       |> Map.put_new_lazy(:venue_id, fn -> venue_fixture().id end)

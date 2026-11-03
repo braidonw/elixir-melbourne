@@ -219,6 +219,10 @@ defmodule ElixirMelbourne.EventsTest do
   end
 
   describe "update_event/3" do
+    defp fixed_event do
+      event_fixture(%{starts_at: ~U[2026-11-18 07:00:00Z], ends_at: ~U[2026-11-18 10:00:00Z]})
+    end
+
     test "changes only the title when no times are sent", %{co_host: co_host} do
       event = event_fixture()
 
@@ -230,7 +234,7 @@ defmodule ElixirMelbourne.EventsTest do
     end
 
     test "prefills the form with the stored times in Melbourne time" do
-      event = event_fixture(%{starts_at: ~U[2026-11-18 07:00:00Z]})
+      event = fixed_event()
 
       changeset = Events.change_event(event)
 
@@ -239,7 +243,7 @@ defmodule ElixirMelbourne.EventsTest do
     end
 
     test "resubmitting the prefilled times leaves them unchanged", %{co_host: co_host} do
-      event = event_fixture()
+      event = fixed_event()
 
       attrs = %{"starts_at_local" => "2026-11-18T18:00", "ends_at_local" => "2026-11-18T21:00"}
 
@@ -249,7 +253,7 @@ defmodule ElixirMelbourne.EventsTest do
     end
 
     test "moves the times and rejects a cleared start", %{co_host: co_host} do
-      event = event_fixture()
+      event = fixed_event()
 
       assert {:ok, moved} =
                Events.update_event(co_host, event, %{"starts_at_local" => "2026-11-18T19:00"})

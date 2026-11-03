@@ -20,7 +20,13 @@ defmodule ElixirMelbourneWeb.TalksLiveTest do
     end
 
     test "lists archive Talks with Event and Speakers, not Draft Event Talks", %{conn: conn} do
-      event = published_event(%{title: "November meetup"})
+      event =
+        published_event(%{
+          title: "November meetup",
+          starts_at: ~U[2026-11-18 07:00:00Z],
+          ends_at: ~U[2026-11-18 10:00:00Z]
+        })
+
       draft = event_fixture(%{title: "Secret"})
       member = member_fixture(%{display_name: "Ada Lovelace"})
 
