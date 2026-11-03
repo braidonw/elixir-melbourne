@@ -56,13 +56,12 @@ defmodule ElixirMelbourneWeb.ProfileLiveTest do
     test "shows validation errors and keeps the saved profile", %{conn: conn, member: member} do
       {:ok, view, _html} = live(conn, ~p"/profile")
 
-      html =
-        view
-        |> form("#profile-form", member: %{display_name: "", linkedin_url: "http://x.example"})
-        |> render_submit()
+      view
+      |> form("#profile-form", member: %{display_name: "", linkedin_url: "http://x.example"})
+      |> render_submit()
 
-      assert html =~ "can&#39;t be blank"
-      assert html =~ "must be a https:// link"
+      assert has_element?(view, "#profile-form", "can't be blank")
+      assert has_element?(view, "#profile-form", "must be a https:// link")
       assert Accounts.get_member!(member.id).display_name == member.display_name
     end
 
