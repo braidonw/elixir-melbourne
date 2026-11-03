@@ -7,7 +7,7 @@ defmodule ElixirMelbourneWeb.PlaceholderControllerTest do
 
       assert doc |> LazyHTML.query("h1") |> LazyHTML.text() == "Nothing here yet"
 
-      assert doc |> LazyHTML.query(~s(nav[aria-label="Main"] a[href="/propose"])) |> Enum.count() ==
+      assert doc |> LazyHTML.query(~s(#desktop-nav a[href="/propose"])) |> Enum.count() ==
                1
 
       assert doc |> LazyHTML.query(~s(footer a[href="/calendar"])) |> Enum.count() == 1

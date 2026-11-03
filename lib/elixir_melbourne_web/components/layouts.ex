@@ -33,12 +33,17 @@ defmodule ElixirMelbourneWeb.Layouts do
             <.logo_mark />
             <span class="font-heading text-xl font-extrabold tracking-tight">Elixir Melbourne</span>
           </a>
-          <nav aria-label="Main" class="hidden md:block md:flex-1">
+          <nav id="desktop-nav" aria-label="Main" class="hidden md:block md:flex-1">
             <ul class="menu menu-horizontal -ms-3 p-0 text-base">
               <.nav_links current_scope={@current_scope} />
             </ul>
           </nav>
-          <a :if={!@current_scope} href={~p"/sign-in"} class="btn btn-neutral hidden md:inline-flex">
+          <a
+            :if={!@current_scope}
+            id="desktop-sign-in"
+            href={~p"/sign-in"}
+            class="btn btn-neutral hidden md:inline-flex"
+          >
             Sign in
           </a>
           <div :if={@current_scope} class="hidden max-w-full min-w-0 items-center gap-3 md:flex">
@@ -49,35 +54,43 @@ defmodule ElixirMelbourneWeb.Layouts do
             >
               {@current_scope.member.display_name}
             </span>
-            <.link href={~p"/sign-out"} method="delete" class="btn btn-neutral">Sign out</.link>
+            <.link id="desktop-sign-out" href={~p"/sign-out"} method="delete" class="btn btn-neutral">
+              Sign out
+            </.link>
           </div>
-          <details id="mobile-menu" class="dropdown dropdown-end ml-auto md:hidden">
-            <summary
-              aria-label="Menu"
-              class="btn btn-ghost btn-square min-h-11 min-w-11 list-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
+          <nav aria-label="Main" class="ml-auto md:hidden">
+            <details
+              id="mobile-menu"
+              class="dropdown dropdown-end"
+              phx-mounted={JS.ignore_attributes(["open"])}
             >
-              <.icon name="hero-bars-3" class="size-6" />
-            </summary>
-            <ul
-              id="mobile-menu-panel"
-              class="dropdown-content menu z-50 mt-2 w-64 rounded-box bg-base-100 p-2 text-base shadow-lg"
-            >
-              <.nav_links current_scope={@current_scope} />
-              <.nav_link :if={!@current_scope} href={~p"/sign-in"}>Sign in</.nav_link>
-              <li :if={@current_scope} class="mt-1 border-t border-base-300 pt-1">
-                <span
-                  id="current-member-mobile"
-                  title={@current_scope.member.display_name}
-                  class="block truncate px-3 py-3 font-medium"
-                >
-                  {@current_scope.member.display_name}
-                </span>
-              </li>
-              <.nav_link :if={@current_scope} href={~p"/sign-out"} method="delete">
-                Sign out
-              </.nav_link>
-            </ul>
-          </details>
+              <summary
+                aria-label="Menu"
+                class="btn btn-ghost btn-square min-h-11 min-w-11 list-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
+              >
+                <.icon name="hero-bars-3" class="size-6" />
+              </summary>
+              <ul
+                id="mobile-menu-panel"
+                class="dropdown-content menu z-50 mt-2 w-64 rounded-box bg-base-100 p-2 text-base shadow-lg"
+              >
+                <.nav_links current_scope={@current_scope} />
+                <.nav_link :if={!@current_scope} href={~p"/sign-in"}>Sign in</.nav_link>
+                <li :if={@current_scope} class="menu-title mt-1 border-t border-base-300 pt-3">
+                  <span
+                    id="current-member-mobile"
+                    title={@current_scope.member.display_name}
+                    class="block truncate font-medium text-base-content"
+                  >
+                    {@current_scope.member.display_name}
+                  </span>
+                </li>
+                <.nav_link :if={@current_scope} href={~p"/sign-out"} method="delete">
+                  Sign out
+                </.nav_link>
+              </ul>
+            </details>
+          </nav>
         </header>
       </div>
 

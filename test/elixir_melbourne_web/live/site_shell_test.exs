@@ -32,7 +32,7 @@ defmodule ElixirMelbourneWeb.SiteShellTest do
       {:ok, view, _html} = live(conn, ~p"/")
 
       assert has_element?(view, "header #current-member", member.display_name)
-      assert has_element?(view, ~s(header a[href="/sign-out"][data-method="delete"]), "Sign out")
+      assert has_element?(view, ~s(#desktop-sign-out[data-method="delete"]))
       refute has_element?(view, ~s(header a[href="/sign-in"]))
     end
 
@@ -45,7 +45,11 @@ defmodule ElixirMelbourneWeb.SiteShellTest do
       assert doc |> LazyHTML.query("header #current-member") |> LazyHTML.text() |> String.trim() ==
                member.display_name
 
-      assert doc |> LazyHTML.query(~s(header a[href="/sign-out"])) |> Enum.count() == 2
+      assert doc |> LazyHTML.query("#desktop-sign-out") |> Enum.count() == 1
+
+      assert doc |> LazyHTML.query(~s(#mobile-menu-panel a[href="/sign-out"])) |> Enum.count() ==
+               1
+
       assert doc |> LazyHTML.query(~s(header a[href="/sign-in"])) |> Enum.count() == 0
     end
   end
@@ -54,7 +58,11 @@ defmodule ElixirMelbourneWeb.SiteShellTest do
     test "holds the nav links and Sign in for a visitor", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/")
 
-      assert has_element?(view, ~s(header details#mobile-menu > summary[aria-label="Menu"]))
+      assert has_element?(
+               view,
+               ~s(header nav[aria-label="Main"] details#mobile-menu > summary[aria-label="Menu"])
+             )
+
       assert has_element?(view, "#mobile-menu summary .hero-bars-3")
 
       for path <- ["/events", "/talks", "/members", "/propose"] do
@@ -99,7 +107,7 @@ defmodule ElixirMelbourneWeb.SiteShellTest do
 
       {:ok, view, _html} = live(conn, ~p"/")
 
-      assert has_element?(view, ~s(nav[aria-label="Main"] a[href="/co-host/events"]), "Co-host")
+      assert has_element?(view, ~s(#desktop-nav a[href="/co-host/events"]))
     end
 
     test "hides the Co-host link from a plain Member", %{conn: conn} do
@@ -123,10 +131,10 @@ defmodule ElixirMelbourneWeb.SiteShellTest do
           {"Members", "/members"},
           {"Propose a talk", "/propose"}
         ] do
-      assert has_element?(view, ~s(nav[aria-label="Main"] a[href="#{path}"]), label)
+      assert has_element?(view, ~s(#desktop-nav a[href="#{path}"]), label)
     end
 
-    assert has_element?(view, ~s(header a[href="/sign-in"]), "Sign in")
+    assert has_element?(view, "#desktop-sign-in")
     assert has_element?(view, ~s(footer a[href="/code-of-conduct"]), "Code of conduct")
     assert has_element?(view, ~s(footer a[href="/calendar"]), "Calendar feed")
   end
