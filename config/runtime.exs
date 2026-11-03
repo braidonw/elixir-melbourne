@@ -23,7 +23,17 @@ end
 config :elixir_melbourne, ElixirMelbourneWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
+if config_env() != :prod do
+  config :elixir_melbourne, :github_oauth,
+    client_id: System.get_env("GITHUB_CLIENT_ID"),
+    client_secret: System.get_env("GITHUB_CLIENT_SECRET")
+end
+
 if config_env() == :prod do
+  config :elixir_melbourne, :github_oauth,
+    client_id: System.fetch_env!("GITHUB_CLIENT_ID"),
+    client_secret: System.fetch_env!("GITHUB_CLIENT_SECRET")
+
   database_path =
     System.get_env("DATABASE_PATH") ||
       raise """

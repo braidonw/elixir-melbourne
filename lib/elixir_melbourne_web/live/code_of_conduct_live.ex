@@ -9,7 +9,7 @@ defmodule ElixirMelbourneWeb.CodeOfConductLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash}>
+    <Layouts.app flash={@flash} current_scope={@current_scope}>
       <article class="flex max-w-2xl flex-col gap-4 leading-relaxed">
         <h1 class="text-4xl sm:text-5xl">Code of conduct</h1>
 

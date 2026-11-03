@@ -25,6 +25,31 @@ defmodule ElixirMelbourneWeb.SiteShellTest do
     end
   end
 
+  describe "signed in" do
+    setup :register_and_log_in_member
+
+    test "home page shows the display name and a sign out button", %{conn: conn, member: member} do
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, "header #current-member", member.display_name)
+      assert has_element?(view, ~s(header a[href="/sign-out"][data-method="delete"]), "Sign out")
+      refute has_element?(view, ~s(header a[href="/sign-in"]))
+    end
+
+    test "placeholder pages show the display name and a sign out button", %{
+      conn: conn,
+      member: member
+    } do
+      doc = conn |> get(~p"/events") |> html_response(200) |> LazyHTML.from_document()
+
+      assert doc |> LazyHTML.query("header #current-member") |> LazyHTML.text() |> String.trim() ==
+               member.display_name
+
+      assert doc |> LazyHTML.query(~s(header a[href="/sign-out"])) |> Enum.count() == 1
+      assert doc |> LazyHTML.query(~s(header a[href="/sign-in"])) |> Enum.count() == 0
+    end
+  end
+
   defp assert_shell(view) do
     for {label, path} <- [
           {"Events", "/events"},

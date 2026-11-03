@@ -14,6 +14,11 @@ config :elixir_melbourne, ElixirMelbourneWeb.Endpoint,
 
 config :elixir_melbourne, Oban, testing: :manual
 
+config :elixir_melbourne, :github_client, ElixirMelbourne.GitHubMock
+
+config :elixir_melbourne,
+  github_req_options: [plug: {Req.Test, ElixirMelbourne.GitHub.Client}]
+
 # In test we don't send emails
 config :elixir_melbourne, ElixirMelbourne.Mailer, adapter: Swoosh.Adapters.Test
 

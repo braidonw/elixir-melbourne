@@ -39,7 +39,17 @@ defmodule ElixirMelbourneWeb.Layouts do
               <.nav_link href={~p"/propose"}>Propose a talk</.nav_link>
             </ul>
           </nav>
-          <a href={~p"/sign-in"} class="btn btn-neutral">Sign in</a>
+          <a :if={!@current_scope} href={~p"/sign-in"} class="btn btn-neutral">Sign in</a>
+          <div :if={@current_scope} class="flex max-w-full min-w-0 items-center gap-3">
+            <span
+              id="current-member"
+              title={@current_scope.member.display_name}
+              class="max-w-40 min-w-0 truncate font-medium sm:max-w-64"
+            >
+              {@current_scope.member.display_name}
+            </span>
+            <.link href={~p"/sign-out"} method="delete" class="btn btn-neutral">Sign out</.link>
+          </div>
         </header>
       </div>
 
