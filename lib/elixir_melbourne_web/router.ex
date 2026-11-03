@@ -14,6 +14,11 @@ defmodule ElixirMelbourneWeb.Router do
   end
 
   scope "/", ElixirMelbourneWeb do
+    get "/calendar.ics", CalendarController, :feed
+    get "/events/:id/calendar.ics", CalendarController, :event
+  end
+
+  scope "/", ElixirMelbourneWeb do
     pipe_through :browser
 
     live_session :default, on_mount: [{ElixirMelbourneWeb.MemberAuth, :mount_current_scope}] do
@@ -24,6 +29,7 @@ defmodule ElixirMelbourneWeb.Router do
       live "/talks/:id", TalkLive.Show
       live "/code-of-conduct", CodeOfConductLive
       live "/join", JoinLive
+      live "/calendar", CalendarLive
       live "/sign-in", SignInLive
       live "/sign-up/github", GitHubSignUpLive
     end
