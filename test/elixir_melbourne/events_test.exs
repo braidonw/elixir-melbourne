@@ -460,12 +460,8 @@ defmodule ElixirMelbourne.EventsTest do
   end
 
   describe "talks" do
-    setup %{co_host: co_host} do
-      %{
-        event: event_fixture(),
-        speaker: member_fixture(%{display_name: "Ada Lovelace"}),
-        co_host: co_host
-      }
+    setup do
+      %{event: event_fixture(), speaker: member_fixture(%{display_name: "Ada Lovelace"})}
     end
 
     defp talk_attrs(speakers, overrides \\ %{}) do
@@ -603,7 +599,8 @@ defmodule ElixirMelbourne.EventsTest do
         talk_attrs(%{"0" => %{"member_id" => speaker.id, "link_url" => "https://example.com"}})
 
       assert {:error, changeset} = Events.create_talk(co_host, event, linked_with_link)
-      assert %{speakers: [%{name: [_]}]} = errors_on(changeset)
+      assert %{speakers: [%{link_url: [_]} = speaker_errors]} = errors_on(changeset)
+      refute Map.has_key?(speaker_errors, :name)
 
       neither = talk_attrs(%{"0" => %{"name" => ""}})
       assert {:error, changeset} = Events.create_talk(co_host, event, neither)

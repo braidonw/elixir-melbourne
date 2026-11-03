@@ -3,6 +3,7 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Show do
 
   alias ElixirMelbourne.Events
   alias ElixirMelbourne.Events.Speaker
+  alias ElixirMelbourne.Events.Talk
   alias ElixirMelbourneWeb.EventTime
   alias ElixirMelbourneWeb.MemberAuth
 
@@ -37,9 +38,10 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Show do
   end
 
   def handle_event("delete_talk", %{"id" => id}, socket) do
-    %{current_scope: scope} = socket.assigns
+    %{current_scope: scope, event: %{id: event_id}} = socket.assigns
+    %Talk{event_id: ^event_id} = talk = Events.get_talk!(scope, id)
 
-    case Events.delete_talk(scope, Events.get_talk!(scope, id)) do
+    case Events.delete_talk(scope, talk) do
       {:ok, talk} ->
         {:noreply, stream_delete(socket, :talks, talk)}
 

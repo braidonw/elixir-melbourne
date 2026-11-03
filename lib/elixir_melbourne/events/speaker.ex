@@ -49,8 +49,11 @@ defmodule ElixirMelbourne.Events.Speaker do
       is_nil(member_id) and is_nil(name) ->
         add_error(changeset, :name, "choose a Member or enter a guest name")
 
-      not is_nil(member_id) and (not is_nil(name) or not is_nil(link_url)) ->
+      not is_nil(member_id) and not is_nil(name) ->
         add_error(changeset, :name, "leave the guest fields empty when choosing a Member")
+
+      not is_nil(member_id) and not is_nil(link_url) ->
+        add_error(changeset, :link_url, "leave the guest fields empty when choosing a Member")
 
       true ->
         changeset

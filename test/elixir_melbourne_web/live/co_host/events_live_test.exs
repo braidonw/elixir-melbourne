@@ -9,6 +9,7 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
   alias ElixirMelbourne.Accounts
   alias ElixirMelbourne.Accounts.Scope
   alias ElixirMelbourne.Events.Event
+  alias ElixirMelbourne.Events.Talk
   alias ElixirMelbourne.Events.Venue
   alias ElixirMelbourne.Repo
 
@@ -261,6 +262,23 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
       assert path == "/"
       assert flash["error"] == "Only Co-hosts can open that page."
       assert Repo.get!(Event, event.id).state == :draft
+    end
+
+    test "a stale page refuses a revoked Co-host removing a Talk", ctx do
+      %{conn: conn, co_host: co_host} = ctx
+      event = event_fixture()
+      talk = talk_fixture(event)
+      {:ok, view, _html} = live(conn, ~p"/co-host/events/#{event.id}")
+
+      other = member_fixture(%{co_host: true})
+      assert {:ok, _} = Accounts.revoke_co_host(Scope.for_member(other), co_host)
+
+      view |> element("#remove-talk-#{talk.id}") |> render_click()
+
+      {path, flash} = assert_redirect(view)
+      assert path == "/"
+      assert flash["error"] == "Only Co-hosts can open that page."
+      assert Repo.get(Talk, talk.id)
     end
 
     test "publishing an Event that is already Published flashes an error", %{conn: conn} do

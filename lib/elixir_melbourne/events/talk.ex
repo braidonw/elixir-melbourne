@@ -31,7 +31,6 @@ defmodule ElixirMelbourne.Events.Talk do
     |> validate_length(:title, max: 120)
     |> validate_length(:abstract, max: 5000)
     |> cast_assoc(:speakers,
-      with: &Speaker.changeset/2,
       sort_param: :speakers_sort,
       drop_param: :speakers_drop,
       required: true

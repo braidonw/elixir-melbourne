@@ -124,12 +124,27 @@ defmodule ElixirMelbourneWeb.CoHost.TalksLiveTest do
 
       {:ok, form_view, _html} = live(conn, ~p"/co-host/talks/#{talk.id}/edit")
 
-      html =
-        form_view
-        |> form("#talk-form", talk: %{title: "Changed"})
-        |> render_submit(%{talk: %{speakers_drop: ["0"]}})
+      form_view
+      |> form("#talk-form", talk: %{title: "Changed"})
+      |> render_submit(%{talk: %{speakers_drop: ["0"]}})
 
-      assert html =~ "can&#39;t be blank"
+      assert has_element?(form_view, "#speakers", "can't be blank")
+      assert Repo.get!(Talk, talk.id).title == "Original"
+      assert Repo.aggregate(Speaker, :count) == 1
+    end
+
+    test "dropping every Speaker then submitting the form as the browser sends it shows the error",
+         ctx do
+      %{conn: conn, event: event} = ctx
+      talk = talk_fixture(event, %{title: "Original"})
+
+      {:ok, form_view, _html} = live(conn, ~p"/co-host/talks/#{talk.id}/edit")
+
+      form_view |> form("#talk-form") |> render_change(%{talk: %{speakers_drop: ["0"]}})
+      refute has_element?(form_view, "#speaker-0")
+
+      form_view |> form("#talk-form", talk: %{title: "Changed"}) |> render_submit()
+
       assert has_element?(form_view, "#speakers", "can't be blank")
       assert Repo.get!(Talk, talk.id).title == "Original"
       assert Repo.aggregate(Speaker, :count) == 1
