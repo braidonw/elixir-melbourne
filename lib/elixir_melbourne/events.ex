@@ -100,6 +100,25 @@ defmodule ElixirMelbourne.Events do
     )
   end
 
+  @calendar_window_days 365
+
+  @doc """
+  Lists the Events for the public calendar feed, earliest start first.
+
+  Published and Cancelled Events that are upcoming or ended within the last 12 months. Never Drafts.
+  """
+  @spec list_calendar_events(DateTime.t()) :: [Event.t()]
+  def list_calendar_events(now \\ DateTime.utc_now()) do
+    cutoff = now |> DateTime.truncate(:second) |> DateTime.add(-@calendar_window_days, :day)
+
+    Repo.all(
+      from e in Event,
+        where: e.state in [:published, :cancelled] and e.ends_at > ^cutoff,
+        order_by: [asc: e.starts_at, asc: e.id],
+        preload: :venue
+    )
+  end
+
   defp upcoming_query(now) do
     now = DateTime.truncate(now, :second)
 

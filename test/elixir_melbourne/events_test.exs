@@ -673,6 +673,38 @@ defmodule ElixirMelbourne.EventsTest do
     end
   end
 
+  describe "list_calendar_events/1" do
+    @calendar_now ~U[2026-11-10 00:00:00Z]
+
+    test "returns Published and Cancelled Events that are upcoming or ended within 12 months" do
+      recent = published(~U[2026-01-01 07:00:00Z], ~U[2026-01-01 10:00:00Z])
+
+      cancelled =
+        published(~U[2026-12-01 07:00:00Z], ~U[2026-12-01 10:00:00Z], %{state: :cancelled})
+
+      upcoming = published(~U[2026-11-18 07:00:00Z], ~U[2026-11-18 10:00:00Z])
+
+      assert [first, second, third] = Events.list_calendar_events(@calendar_now)
+      assert [first.id, second.id, third.id] == [recent.id, upcoming.id, cancelled.id]
+      assert %Venue{} = first.venue
+    end
+
+    test "never returns a Draft" do
+      event_fixture(%{starts_at: ~U[2026-11-18 07:00:00Z], ends_at: ~U[2026-11-18 10:00:00Z]})
+
+      assert Events.list_calendar_events(@calendar_now) == []
+    end
+
+    test "the 12 month window is measured from the end time" do
+      cutoff = ~U[2025-11-10 00:00:00Z]
+      published(~U[2025-11-09 20:00:00Z], cutoff)
+      inside = published(~U[2025-11-09 20:00:00Z], ~U[2025-11-10 00:00:01Z])
+
+      assert [%Event{id: id}] = Events.list_calendar_events(@calendar_now)
+      assert id == inside.id
+    end
+  end
+
   describe "talks" do
     setup do
       %{event: event_fixture(), speaker: member_fixture(%{display_name: "Ada Lovelace"})}
