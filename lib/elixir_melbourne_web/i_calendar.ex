@@ -50,7 +50,7 @@ defmodule ElixirMelbourneWeb.ICalendar do
   defp summary(%Event{title: title}), do: title
 
   defp status(%Event{state: :cancelled}), do: "CANCELLED"
-  defp status(%Event{state: state}) when state in [:draft, :published], do: "CONFIRMED"
+  defp status(%Event{state: :published}), do: "CONFIRMED"
 
   defp timestamp(datetime), do: Calendar.strftime(datetime, "%Y%m%dT%H%M%SZ")
 
@@ -58,7 +58,7 @@ defmodule ElixirMelbourneWeb.ICalendar do
     text
     |> String.replace(["\r\n", "\r"], "\n")
     |> String.replace("\\", "\\\\")
-    |> String.replace(";", "\;")
+    |> String.replace(";", "\\;")
     |> String.replace(",", "\\,")
     |> String.replace("\n", "\\n")
   end
@@ -68,17 +68,8 @@ defmodule ElixirMelbourneWeb.ICalendar do
   defp fold(line, limit) when byte_size(line) <= limit, do: line
 
   defp fold(line, limit) do
-    {head, tail} = split_octets(line, limit)
+    head = String.byte_slice(line, 0, limit)
+    tail = String.byte_slice(line, byte_size(head), byte_size(line))
     head <> "\r\n " <> fold(tail, @max_line_octets - 1)
-  end
-
-  defp split_octets(line, limit) do
-    case line do
-      <<_::binary-size(^limit), next, _::binary>> when next in 0x80..0xBF ->
-        split_octets(line, limit - 1)
-
-      <<head::binary-size(^limit), tail::binary>> ->
-        {head, tail}
-    end
   end
 end

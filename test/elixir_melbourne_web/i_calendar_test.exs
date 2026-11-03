@@ -128,8 +128,8 @@ defmodule ElixirMelbourneWeb.ICalendarTest do
       ])
 
     assert_valid(ics)
-    assert ics =~ "SUMMARY:Elixir\\, OTP\; and C:\\\\temp\\nsecond\\nthird\\nfourth\r\n"
-    assert ics =~ "LOCATION:Hall\; East\\, 1 A St\\,\\nMelbourne\r\n"
+    assert ics =~ "SUMMARY:Elixir\\, OTP\\; and C:\\\\temp\\nsecond\\nthird\\nfourth\r\n"
+    assert ics =~ "LOCATION:Hall\\; East\\, 1 A St\\,\\nMelbourne\r\n"
   end
 
   test "folds long lines at 75 octets without splitting a multi-byte character" do
