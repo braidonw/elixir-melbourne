@@ -8,6 +8,8 @@ defmodule ElixirMelbourne.EventsTest do
   alias ElixirMelbourne.Accounts.Scope
   alias ElixirMelbourne.Events
   alias ElixirMelbourne.Events.Event
+  alias ElixirMelbourne.Events.Speaker
+  alias ElixirMelbourne.Events.Talk
   alias ElixirMelbourne.Events.Venue
 
   setup do
@@ -454,6 +456,217 @@ defmodule ElixirMelbourne.EventsTest do
       assert past_id == past.id
       assert [%Event{id: upcoming_id}] = Events.list_upcoming_events()
       assert upcoming_id == upcoming.id
+    end
+  end
+
+  describe "talks" do
+    setup %{co_host: co_host} do
+      %{
+        event: event_fixture(),
+        speaker: member_fixture(%{display_name: "Ada Lovelace"}),
+        co_host: co_host
+      }
+    end
+
+    defp talk_attrs(speakers, overrides \\ %{}) do
+      Map.merge(
+        %{
+          "title" => "Supervision trees",
+          "abstract" => "Let it crash.",
+          "length" => "lightning",
+          "speakers" => speakers
+        },
+        overrides
+      )
+    end
+
+    test "a Co-host creates a Talk with a linked and a guest Speaker", ctx do
+      %{co_host: co_host, event: event, speaker: speaker} = ctx
+
+      attrs =
+        talk_attrs(%{
+          "0" => %{"member_id" => speaker.id},
+          "1" => %{"name" => "Grace Hopper", "link_url" => "https://example.com/grace"}
+        })
+
+      assert {:ok, %Talk{} = talk} = Events.create_talk(co_host, event, attrs)
+      assert talk.event_id == event.id
+      assert talk.length == :lightning
+
+      assert [linked, guest] = Events.get_talk!(co_host, talk.id).speakers
+      assert Speaker.display_name(linked) == "Ada Lovelace"
+      assert linked.name == nil
+      assert Speaker.display_name(guest) == "Grace Hopper"
+      assert guest.link_url == "https://example.com/grace"
+    end
+
+    test "the Event comes from the route, never from the attrs", ctx do
+      %{co_host: co_host, event: event} = ctx
+      other = event_fixture()
+      attrs = talk_attrs(%{"0" => %{"name" => "Guest"}}, %{"event_id" => other.id})
+
+      assert {:ok, talk} = Events.create_talk(co_host, event, attrs)
+      assert talk.event_id == event.id
+      assert Events.list_talks_for_event(other) == []
+    end
+
+    test "edits the title and length, and adds, removes and swaps Speakers", ctx do
+      %{co_host: co_host, event: event, speaker: speaker} = ctx
+
+      {:ok, created} =
+        Events.create_talk(
+          co_host,
+          event,
+          talk_attrs(%{"0" => %{"name" => "Guest one"}, "1" => %{"name" => "Guest two"}})
+        )
+
+      talk = Events.get_talk!(co_host, created.id)
+      [first, second] = talk.speakers
+
+      attrs = %{
+        "title" => "Renamed",
+        "length" => "full",
+        "speakers" => %{
+          "0" => %{"id" => first.id, "name" => "", "member_id" => speaker.id},
+          "1" => %{"id" => second.id, "name" => "Guest two"},
+          "2" => %{"name" => "Guest three"}
+        }
+      }
+
+      assert {:ok, _} = Events.update_talk(co_host, talk, attrs)
+
+      updated = Events.get_talk!(co_host, talk.id)
+      assert updated.title == "Renamed"
+      assert updated.length == :full
+
+      assert Enum.map(updated.speakers, &Speaker.display_name/1) == [
+               "Ada Lovelace",
+               "Guest two",
+               "Guest three"
+             ]
+
+      [_, _, third] = updated.speakers
+
+      attrs = %{
+        "speakers" => %{
+          "0" => %{"id" => first.id},
+          "1" => %{"id" => second.id},
+          "2" => %{"id" => third.id}
+        },
+        "speakers_drop" => ["1", "2"]
+      }
+
+      assert {:ok, _} = Events.update_talk(co_host, updated, attrs)
+      assert [only] = Events.get_talk!(co_host, talk.id).speakers
+      assert only.id == first.id
+      assert Repo.aggregate(Speaker, :count) == 1
+    end
+
+    test "deleting a Talk deletes its Speakers", %{co_host: co_host, event: event} do
+      talk = talk_fixture(event)
+      keep = talk_fixture(event)
+
+      assert {:ok, _} = Events.delete_talk(co_host, talk)
+      assert Repo.get(Talk, talk.id) == nil
+      assert Repo.aggregate(Speaker, :count) == length(keep.speakers)
+    end
+
+    test "refuses a Talk with no Speakers", %{co_host: co_host, event: event} do
+      assert {:error, changeset} = Events.create_talk(co_host, event, talk_attrs(%{}))
+      assert %{speakers: ["can't be blank"]} = errors_on(changeset)
+      assert Repo.aggregate(Talk, :count) == 0
+    end
+
+    test "requires a title, abstract and length and caps their size", ctx do
+      %{co_host: co_host, event: event} = ctx
+      assert {:error, changeset} = Events.create_talk(co_host, event, %{})
+      assert %{title: [_], abstract: [_], length: [_]} = errors_on(changeset)
+
+      attrs =
+        talk_attrs(%{"0" => %{"name" => "G"}}, %{
+          "title" => String.duplicate("a", 121),
+          "abstract" => String.duplicate("a", 5001)
+        })
+
+      assert {:error, changeset} = Events.create_talk(co_host, event, attrs)
+      assert %{title: [_], abstract: [_]} = errors_on(changeset)
+    end
+
+    test "a Speaker is exactly one of a Member or a guest", ctx do
+      %{co_host: co_host, event: event, speaker: speaker} = ctx
+
+      both = talk_attrs(%{"0" => %{"member_id" => speaker.id, "name" => "Also named"}})
+      assert {:error, changeset} = Events.create_talk(co_host, event, both)
+      assert %{speakers: [%{name: [_]}]} = errors_on(changeset)
+
+      linked_with_link =
+        talk_attrs(%{"0" => %{"member_id" => speaker.id, "link_url" => "https://example.com"}})
+
+      assert {:error, changeset} = Events.create_talk(co_host, event, linked_with_link)
+      assert %{speakers: [%{name: [_]}]} = errors_on(changeset)
+
+      neither = talk_attrs(%{"0" => %{"name" => ""}})
+      assert {:error, changeset} = Events.create_talk(co_host, event, neither)
+
+      assert %{speakers: [%{name: ["choose a Member or enter a guest name"]}]} =
+               errors_on(changeset)
+
+      assert Repo.aggregate(Talk, :count) == 0
+    end
+
+    test "a guest link must be https", %{co_host: co_host, event: event} do
+      for bad <- ["http://example.com", "example.com", "https://"] do
+        attrs = talk_attrs(%{"0" => %{"name" => "Guest", "link_url" => bad}})
+        assert {:error, changeset} = Events.create_talk(co_host, event, attrs)
+        assert %{speakers: [%{link_url: ["must be an https link"]}]} = errors_on(changeset)
+      end
+    end
+
+    test "a non-Co-host cannot create, update or delete a Talk", ctx do
+      %{member: member, co_host: co_host, event: event} = ctx
+      talk = talk_fixture(event, %{title: "Original"})
+      attrs = talk_attrs(%{"0" => %{"name" => "Guest"}})
+
+      assert {:error, :not_co_host} = Events.create_talk(member, event, attrs)
+      assert {:error, :not_co_host} = Events.update_talk(member, talk, %{"title" => "Changed"})
+      assert {:error, :not_co_host} = Events.delete_talk(member, talk)
+
+      assert [%Talk{title: "Original"}] = Events.list_talks_for_event(event)
+      assert {:ok, _} = Events.update_talk(co_host, talk, %{"title" => "Changed"})
+    end
+
+    test "a revoked Co-host with a stale scope cannot update a Talk", %{
+      co_host: co_host,
+      event: event
+    } do
+      talk = talk_fixture(event, %{title: "Original"})
+      Repo.update_all(from(m in Member, where: m.id == ^co_host.member.id), set: [co_host: false])
+
+      assert {:error, :not_co_host} = Events.update_talk(co_host, talk, %{"title" => "Changed"})
+      assert Repo.get!(Talk, talk.id).title == "Original"
+    end
+
+    test "list_talks_for_event/1 orders by id and only returns that Event's Talks", ctx do
+      %{event: event} = ctx
+      first = talk_fixture(event)
+      second = talk_fixture(event)
+      talk_fixture(event_fixture())
+
+      assert [first.id, second.id] == Enum.map(Events.list_talks_for_event(event), & &1.id)
+    end
+
+    test "get_talk!/2 hides a Talk on a Draft Event from everyone but a Co-host", ctx do
+      %{co_host: co_host, member: member, event: event} = ctx
+      draft_talk = talk_fixture(event)
+      published_talk = talk_fixture(event_fixture(%{state: :published}))
+
+      assert_raise Ecto.NoResultsError, fn -> Events.get_talk!(nil, draft_talk.id) end
+      assert_raise Ecto.NoResultsError, fn -> Events.get_talk!(member, draft_talk.id) end
+      assert %Talk{} = Events.get_talk!(co_host, draft_talk.id)
+
+      assert %Talk{id: id} = Events.get_talk!(nil, published_talk.id)
+      assert id == published_talk.id
+      assert %Talk{event: %Event{venue: %Venue{}}} = Events.get_talk!(member, published_talk.id)
     end
   end
 end
