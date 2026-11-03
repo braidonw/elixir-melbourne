@@ -296,6 +296,16 @@ defmodule ElixirMelbourne.Events do
 
   ## RSVPs
 
+  @type attendee :: %{
+          id: integer(),
+          display_name: String.t(),
+          role: String.t() | nil,
+          hiring: boolean(),
+          looking_for_work: boolean(),
+          happy_to_mentor: boolean(),
+          open_to_speaking: boolean()
+        }
+
   @max_rsvp_check_delay_ms :timer.hours(24)
 
   @doc """
@@ -368,6 +378,36 @@ defmodule ElixirMelbourne.Events do
       )
 
     Map.merge(%{going: 0, maybe: 0}, Map.new(counts))
+  end
+
+  @doc """
+  Lists the Visible Members who RSVPed Going or Maybe, by display name, ignoring case.
+
+  Only signed-in Members may see it. Only the fields the Attendee List shows are loaded.
+  """
+  @spec list_attendees(Scope.t(), Event.t()) :: %{going: [attendee()], maybe: [attendee()]}
+  def list_attendees(%Scope{member: %Member{}}, %Event{id: event_id}) do
+    rows =
+      Repo.all(
+        from r in Rsvp,
+          join: m in assoc(r, :member),
+          where: r.event_id == ^event_id and r.state in [:going, :maybe] and m.visible,
+          order_by: [fragment("? COLLATE NOCASE", m.display_name), m.id],
+          select:
+            {r.state,
+             %{
+               id: m.id,
+               display_name: m.display_name,
+               role: m.role,
+               hiring: m.hiring,
+               looking_for_work: m.looking_for_work,
+               happy_to_mentor: m.happy_to_mentor,
+               open_to_speaking: m.open_to_speaking
+             }}
+      )
+
+    grouped = Enum.group_by(rows, &elem(&1, 0), &elem(&1, 1))
+    %{going: Map.get(grouped, :going, []), maybe: Map.get(grouped, :maybe, [])}
   end
 
   # SQLite reports foreign key failures without a constraint name, so assoc_constraint cannot match.

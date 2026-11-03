@@ -7,6 +7,7 @@ defmodule ElixirMelbourneWeb.HomeLive do
   alias ElixirMelbourneWeb.EventTime
 
   @recent_talks_limit 6
+  @preview_limit 5
 
   @impl true
   def mount(_params, _session, socket) do
@@ -38,6 +39,7 @@ defmodule ElixirMelbourneWeb.HomeLive do
     |> assign(:rsvps_open?, false)
     |> assign(:rsvp_state, nil)
     |> assign(:rsvp_totals, %{going: 0, maybe: 0})
+    |> assign(:attendee_preview, nil)
   end
 
   defp assign_rsvp(socket, scope, event, now) do
@@ -45,6 +47,14 @@ defmodule ElixirMelbourneWeb.HomeLive do
     |> assign(:rsvps_open?, Events.rsvps_open?(event, now))
     |> assign(:rsvp_state, Events.get_rsvp_state(scope, event))
     |> assign(:rsvp_totals, Events.rsvp_totals(event))
+    |> assign_attendee_preview(scope, event)
+  end
+
+  defp assign_attendee_preview(socket, nil, _event), do: assign(socket, :attendee_preview, nil)
+
+  defp assign_attendee_preview(socket, scope, event) do
+    %{going: going} = Events.list_attendees(scope, event)
+    assign(socket, :attendee_preview, Enum.take(going, @preview_limit))
   end
 
   defp schedule_rsvp_check(socket) do
@@ -65,7 +75,8 @@ defmodule ElixirMelbourneWeb.HomeLive do
         {:noreply,
          socket
          |> assign(:rsvp_state, rsvp.state)
-         |> assign(:rsvp_totals, Events.rsvp_totals(event))}
+         |> assign(:rsvp_totals, Events.rsvp_totals(event))
+         |> assign_attendee_preview(socket.assigns.current_scope, event)}
 
       {:error, :rsvps_closed} ->
         {:noreply,
@@ -175,6 +186,8 @@ defmodule ElixirMelbourneWeb.HomeLive do
             signed_in?={@current_scope != nil}
             state={@rsvp_state}
             totals={@rsvp_totals}
+            event_id={@next_event.id}
+            preview={@attendee_preview}
             class="min-w-0 flex-[1_1_18rem] self-start"
           />
         </section>

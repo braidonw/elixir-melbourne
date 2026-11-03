@@ -1,0 +1,80 @@
+defmodule ElixirMelbourneWeb.ProfileLiveTest do
+  use ElixirMelbourneWeb.ConnCase
+
+  import Phoenix.LiveViewTest
+
+  alias ElixirMelbourne.Accounts
+
+  test "sends a visitor to sign in and back to the profile afterwards", %{conn: conn} do
+    conn = get(conn, ~p"/profile")
+
+    assert redirected_to(conn) == ~p"/sign-in"
+    assert get_session(conn, :member_return_to) == "/profile"
+  end
+
+  describe "signed in" do
+    setup :register_and_log_in_member
+
+    test "edits fields and Statuses and updates the header name", %{conn: conn, member: member} do
+      {:ok, view, _html} = live(conn, ~p"/profile")
+
+      view
+      |> form("#profile-form",
+        member: %{
+          display_name: "Ada Lovelace",
+          role: "Engineer",
+          company: "Analytical Engines",
+          website_url: "https://ada.example.com",
+          hiring: "true",
+          open_to_speaking: "true"
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#flash-info", "Profile saved.")
+      assert has_element?(view, "header #current-member", "Ada Lovelace")
+
+      saved = Accounts.get_member!(member.id)
+      assert saved.role == "Engineer"
+      assert saved.company == "Analytical Engines"
+      assert saved.website_url == "https://ada.example.com"
+      assert Accounts.Member.status_labels(saved) == ["Hiring", "Open to speaking"]
+      refute saved.visible
+    end
+
+    test "flips visibility on", %{conn: conn, member: member} do
+      {:ok, view, _html} = live(conn, ~p"/profile")
+
+      assert has_element?(view, "label", "Show my profile to other Members")
+      assert has_element?(view, "#profile-form input.toggle")
+
+      view |> form("#profile-form", member: %{visible: "true"}) |> render_submit()
+
+      assert Accounts.get_member!(member.id).visible
+    end
+
+    test "shows validation errors and keeps the saved profile", %{conn: conn, member: member} do
+      {:ok, view, _html} = live(conn, ~p"/profile")
+
+      view
+      |> form("#profile-form", member: %{display_name: "", linkedin_url: "http://x.example"})
+      |> render_submit()
+
+      assert has_element?(view, "#profile-form", "can't be blank")
+      assert has_element?(view, "#profile-form", "must be a https:// link")
+      assert Accounts.get_member!(member.id).display_name == member.display_name
+    end
+
+    test "the header links to the profile", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, ~s(header a#current-member[href="/profile"]))
+
+      assert has_element?(
+               view,
+               ~s(#mobile-menu-panel a#mobile-profile[href="/profile"]),
+               "Profile"
+             )
+    end
+  end
+end

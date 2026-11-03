@@ -992,4 +992,51 @@ defmodule ElixirMelbourne.EventsTest do
       assert Events.rsvp_totals(event) == %{going: 1, maybe: 1}
     end
   end
+
+  describe "list_attendees/2" do
+    defp rsvp_member(event, state, attrs \\ %{}) do
+      member = member_fixture(Map.put_new(attrs, :visible, true))
+      rsvp_fixture(event, member, state)
+      member
+    end
+
+    test "groups Visible Going and Maybe Members by display name", %{member: member} do
+      event = event_fixture(%{state: :published})
+      zed = rsvp_member(event, :going, %{display_name: "zed"})
+      amy = rsvp_member(event, :going, %{display_name: "Amy"})
+      bob = rsvp_member(event, :maybe, %{display_name: "Bob"})
+
+      assert %{going: going, maybe: maybe} = Events.list_attendees(member, event)
+      assert Enum.map(going, & &1.id) == [amy.id, zed.id]
+      assert Enum.map(maybe, & &1.id) == [bob.id]
+    end
+
+    test "omits hidden Members and Not going", %{member: member} do
+      event = event_fixture(%{state: :published})
+      rsvp_member(event, :going, %{visible: false})
+      rsvp_member(event, :not_going)
+      other = event_fixture(%{state: :published})
+      rsvp_member(other, :going)
+
+      assert Events.list_attendees(member, event) == %{going: [], maybe: []}
+    end
+
+    test "loads only the fields the list shows", %{member: member} do
+      event = event_fixture(%{state: :published})
+      rsvp_member(event, :going, %{role: "Engineer", hiring: true})
+
+      assert %{going: [attendee]} = Events.list_attendees(member, event)
+      assert attendee.role == "Engineer"
+      assert Member.status_labels(attendee) == ["Hiring"]
+
+      assert attendee |> Map.keys() |> Enum.sort() ==
+               ~w(display_name happy_to_mentor hiring id looking_for_work open_to_speaking role)a
+    end
+
+    test "refuses a visitor" do
+      event = event_fixture(%{state: :published})
+
+      assert_raise FunctionClauseError, fn -> apply(Events, :list_attendees, [nil, event]) end
+    end
+  end
 end

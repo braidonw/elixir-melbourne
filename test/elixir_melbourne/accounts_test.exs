@@ -169,6 +169,11 @@ defmodule ElixirMelbourne.AccountsTest do
       assert Repo.get!(Member, member.id).announcements
     end
 
+    test "creates a hidden Member", %{prefill: prefill} do
+      assert {:ok, member} = Accounts.register_github_member(prefill, %{"display_name" => "Octo"})
+      refute member.visible
+    end
+
     test "takes email and GitHub id from the prefill only", %{prefill: prefill} do
       attrs = %{
         "display_name" => "Octo",
@@ -388,6 +393,100 @@ defmodule ElixirMelbourne.AccountsTest do
       assert_raise Ecto.NoResultsError, fn ->
         Accounts.grant_co_host_by_email!("nobody@example.com")
       end
+    end
+  end
+
+  describe "update_profile/2" do
+    setup do
+      member = member_fixture()
+      %{member: member, scope: Scope.for_member(member)}
+    end
+
+    test "updates every profile field", %{member: member, scope: scope} do
+      attrs = %{
+        "display_name" => "Ada L",
+        "role" => "Engineer",
+        "company" => "Acme",
+        "github_url" => "https://github.com/ada",
+        "linkedin_url" => "https://au.linkedin.com/in/ada",
+        "social_url" => "https://bsky.app/profile/ada",
+        "website_url" => "https://ada.example.com",
+        "hiring" => "true",
+        "looking_for_work" => "true",
+        "happy_to_mentor" => "true",
+        "open_to_speaking" => "true",
+        "visible" => "true"
+      }
+
+      assert {:ok, _} = Accounts.update_profile(scope, attrs)
+
+      saved = Accounts.get_member!(member.id)
+      assert saved.display_name == "Ada L"
+      assert saved.role == "Engineer"
+      assert saved.company == "Acme"
+      assert saved.github_url == "https://github.com/ada"
+      assert saved.linkedin_url == "https://au.linkedin.com/in/ada"
+      assert saved.social_url == "https://bsky.app/profile/ada"
+      assert saved.website_url == "https://ada.example.com"
+      assert saved.hiring and saved.looking_for_work and saved.happy_to_mentor
+      assert saved.open_to_speaking and saved.visible
+    end
+
+    test "requires a display name", %{scope: scope} do
+      assert {:error, changeset} = Accounts.update_profile(scope, %{"display_name" => ""})
+      assert %{display_name: ["can't be blank"]} = errors_on(changeset)
+    end
+
+    test "refuses links that are not https", %{scope: scope} do
+      for field <- ["linkedin_url", "social_url", "website_url"] do
+        assert {:error, changeset} =
+                 Accounts.update_profile(scope, %{field => "http://x.example"})
+
+        assert Map.has_key?(errors_on(changeset), String.to_existing_atom(field))
+      end
+    end
+
+    test "refuses a GitHub link that is not on github.com", %{scope: scope} do
+      attrs = %{"github_url" => "https://example.com/ada"}
+
+      assert {:error, changeset} = Accounts.update_profile(scope, attrs)
+      assert %{github_url: ["must be a https://github.com link"]} = errors_on(changeset)
+    end
+
+    test "clears a link sent as an empty string", %{member: member, scope: scope} do
+      {:ok, _} = Accounts.update_profile(scope, %{"website_url" => "https://ada.example.com"})
+      assert {:ok, _} = Accounts.update_profile(scope, %{"website_url" => ""})
+
+      assert Accounts.get_member!(member.id).website_url == nil
+    end
+
+    test "sets and clears Statuses", %{member: member, scope: scope} do
+      {:ok, _} =
+        Accounts.update_profile(scope, %{"hiring" => "true", "happy_to_mentor" => "true"})
+
+      assert Member.status_labels(Accounts.get_member!(member.id)) == [
+               "Hiring",
+               "Happy to mentor"
+             ]
+
+      {:ok, _} = Accounts.update_profile(scope, %{"hiring" => "false"})
+      assert Member.status_labels(Accounts.get_member!(member.id)) == ["Happy to mentor"]
+    end
+
+    test "ignores email, Co-host and GitHub id", %{member: member, scope: scope} do
+      attrs = %{
+        "display_name" => "Ada",
+        "email" => "attacker@example.com",
+        "co_host" => "true",
+        "github_id" => "999"
+      }
+
+      assert {:ok, _} = Accounts.update_profile(scope, attrs)
+
+      saved = Accounts.get_member!(member.id)
+      assert saved.email == member.email
+      refute saved.co_host
+      assert saved.github_id == nil
     end
   end
 end

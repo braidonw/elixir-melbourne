@@ -3,6 +3,7 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
 
   import ElixirMelbourneWeb.EventComponents
 
+  alias ElixirMelbourne.Accounts.Member
   alias ElixirMelbourne.Events
   alias ElixirMelbourneWeb.EventTime
 
@@ -19,9 +20,16 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
      |> assign(:rsvps_open?, Events.rsvps_open?(event, DateTime.utc_now()))
      |> assign(:rsvp_state, Events.get_rsvp_state(scope, event))
      |> assign(:rsvp_totals, Events.rsvp_totals(event))
+     |> assign_attendees(scope, event)
      |> assign(:talks_empty?, talks == [])
      |> stream(:talks, talks, dom_id: &"talk-#{&1.id}")
      |> schedule_rsvp_check()}
+  end
+
+  defp assign_attendees(socket, nil, _event), do: assign(socket, :attendees, nil)
+
+  defp assign_attendees(socket, scope, event) do
+    assign(socket, :attendees, Events.list_attendees(scope, event))
   end
 
   defp schedule_rsvp_check(socket) do
@@ -42,7 +50,8 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
         {:noreply,
          socket
          |> assign(:rsvp_state, rsvp.state)
-         |> assign(:rsvp_totals, Events.rsvp_totals(event))}
+         |> assign(:rsvp_totals, Events.rsvp_totals(event))
+         |> assign_attendees(socket.assigns.current_scope, event)}
 
       {:error, :rsvps_closed} ->
         {:noreply,
@@ -67,6 +76,39 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
   defp parse_rsvp_state("going"), do: :going
   defp parse_rsvp_state("maybe"), do: :maybe
   defp parse_rsvp_state("not_going"), do: :not_going
+
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :members, :list, required: true
+
+  defp attendee_group(assigns) do
+    ~H"""
+    <div id={@id} class="flex flex-col gap-2">
+      <h3 class="text-xl">{@title}</h3>
+      <p :if={@members == []} class="text-muted">No one to show yet.</p>
+      <ul :if={@members != []} class="flex flex-col gap-2">
+        <li
+          :for={{member, labels} <- Enum.map(@members, &{&1, Member.status_labels(&1)})}
+          id={"attendee-#{member.id}"}
+          class="card card-border border-base-300 bg-white"
+        >
+          <div class="card-body gap-2 px-5 py-4">
+            <span class="font-semibold break-words">{member.display_name}</span>
+            <span :if={member.role} class="text-muted break-words">{member.role}</span>
+            <div :if={labels != []} class="flex flex-wrap gap-2">
+              <span
+                :for={label <- labels}
+                class="badge badge-soft badge-primary font-semibold"
+              >
+                {label}
+              </span>
+            </div>
+          </div>
+        </li>
+      </ul>
+    </div>
+    """
+  end
 
   @impl true
   def render(assigns) do
@@ -135,6 +177,16 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
                 </div>
               </li>
             </ul>
+          </section>
+          <section
+            :if={@attendees}
+            id="attendee-list"
+            aria-labelledby="attendee-list-heading"
+            class="flex flex-col gap-4"
+          >
+            <h2 id="attendee-list-heading" class="text-3xl">Who is coming</h2>
+            <.attendee_group id="attendees-going" title="Going" members={@attendees.going} />
+            <.attendee_group id="attendees-maybe" title="Maybe" members={@attendees.maybe} />
           </section>
           <p>
             Everyone is welcome here. Read our <.link
