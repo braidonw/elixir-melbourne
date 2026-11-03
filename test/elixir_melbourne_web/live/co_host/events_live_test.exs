@@ -1,0 +1,274 @@
+defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
+  use ElixirMelbourneWeb.ConnCase
+
+  import Ecto.Query
+  import Phoenix.LiveViewTest
+  import ElixirMelbourne.AccountsFixtures
+  import ElixirMelbourne.EventsFixtures
+
+  alias ElixirMelbourne.Accounts
+  alias ElixirMelbourne.Accounts.Scope
+  alias ElixirMelbourne.Events.Event
+  alias ElixirMelbourne.Events.Venue
+  alias ElixirMelbourne.Repo
+
+  describe "access" do
+    setup do
+      %{event: event_fixture(), venue: venue_fixture()}
+    end
+
+    test "sends a visitor to sign in", %{conn: conn, event: event, venue: venue} do
+      for path <- paths(event, venue) do
+        assert {:error, {:redirect, %{to: "/sign-in", flash: flash}}} = live(conn, path)
+        assert flash["error"] == "You must sign in to access this page."
+      end
+    end
+
+    test "sends a signed-in non-Co-host home", %{conn: conn, event: event, venue: venue} do
+      conn = log_in_member(conn, member_fixture())
+
+      for path <- paths(event, venue) do
+        assert {:error, {:redirect, %{to: "/", flash: flash}}} = live(conn, path)
+        assert flash["error"] == "Only Co-hosts can open that page."
+      end
+    end
+
+    defp paths(event, venue) do
+      [
+        ~p"/co-host/venues",
+        ~p"/co-host/venues/new",
+        ~p"/co-host/venues/#{venue.id}/edit",
+        ~p"/co-host/events",
+        ~p"/co-host/events/new",
+        ~p"/co-host/events/#{event.id}",
+        ~p"/co-host/events/#{event.id}/edit"
+      ]
+    end
+  end
+
+  describe "as a Co-host" do
+    setup %{conn: conn} do
+      co_host = member_fixture(%{co_host: true})
+      %{conn: log_in_member(conn, co_host), co_host: co_host}
+    end
+
+    test "every page links the Events, Venues and Members tabs", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/co-host/venues")
+
+      assert has_element?(view, ~s(nav[aria-label="Co-host"] a[href="/co-host/events"]), "Events")
+      assert has_element?(view, ~s(nav[aria-label="Co-host"] a[href="/co-host/venues"]), "Venues")
+
+      assert has_element?(
+               view,
+               ~s(nav[aria-label="Co-host"] a[href="/co-host/members"]),
+               "Members"
+             )
+    end
+
+    test "creates a Venue and lists it", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/co-host/venues/new")
+
+      view
+      |> form("#venue-form", venue: %{name: "", address: ""})
+      |> render_change()
+
+      assert has_element?(view, "#venue-form", "can't be blank")
+
+      {:ok, index, html} =
+        view
+        |> form("#venue-form",
+          venue: %{
+            name: "Fed Square Hub",
+            address: "Federation Square, Melbourne",
+            access_notes: "Level 2, take the lift.",
+            map_url: "https://maps.example.com/fed"
+          }
+        )
+        |> render_submit()
+        |> follow_redirect(conn, ~p"/co-host/venues")
+
+      assert html =~ "Venue created."
+      assert has_element?(index, "#venues td", "Fed Square Hub")
+      assert has_element?(index, "#venues td", "Federation Square, Melbourne")
+
+      venue = Repo.get_by!(Venue, name: "Fed Square Hub")
+      assert venue.map_url == "https://maps.example.com/fed"
+    end
+
+    test "rejects a non-https map link", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/co-host/venues/new")
+
+      html =
+        view
+        |> form("#venue-form",
+          venue: %{name: "V", address: "A", map_url: "http://maps.example.com"}
+        )
+        |> render_submit()
+
+      assert html =~ "must be an https link"
+      assert Repo.aggregate(Venue, :count) == 0
+    end
+
+    test "edits a Venue", %{conn: conn} do
+      venue = venue_fixture(%{name: "Old name"})
+      {:ok, index, _html} = live(conn, ~p"/co-host/venues")
+
+      {:ok, form_view, _html} =
+        index |> element("#edit-venue-#{venue.id}") |> render_click() |> follow_redirect(conn)
+
+      {:ok, index, html} =
+        form_view
+        |> form("#venue-form", venue: %{name: "New name"})
+        |> render_submit()
+        |> follow_redirect(conn, ~p"/co-host/venues")
+
+      assert html =~ "Venue updated."
+      assert has_element?(index, "#venues td", "New name")
+      refute has_element?(index, "#venues td", "Old name")
+    end
+
+    test "creates a Draft Event, edits it, Publishes it and edits it again", %{conn: conn} do
+      venue = venue_fixture(%{name: "Fed Square Hub"})
+
+      {:ok, view, _html} = live(conn, ~p"/co-host/events/new")
+      assert has_element?(view, "label", "Starts (Melbourne time)")
+      assert has_element?(view, "label", "Ends (Melbourne time)")
+
+      {:ok, show, html} =
+        view
+        |> form("#event-form",
+          event: %{
+            title: "November meetup",
+            description: "Talks and pizza.\nBring a friend.",
+            starts_at_local: "2026-11-18T18:00",
+            ends_at_local: "2026-11-18T21:00",
+            venue_id: venue.id
+          }
+        )
+        |> render_submit()
+        |> follow_redirect(conn)
+
+      assert html =~ "Draft created."
+      event = Repo.get_by!(Event, title: "November meetup")
+      assert event.state == :draft
+      assert event.starts_at == ~U[2026-11-18 07:00:00Z]
+
+      assert has_element?(show, "#event-title", "November meetup")
+      assert has_element?(show, "#event-state", "Draft")
+      assert has_element?(show, "#event-when", "Wednesday 18 November 2026, 6:00pm to 9:00pm")
+      assert has_element?(show, "#event-venue", "Fed Square Hub")
+      refute has_element?(show, "#event-published-at")
+
+      {:ok, form_view, _html} =
+        show |> element("#edit-event") |> render_click() |> follow_redirect(conn)
+
+      assert has_element?(form_view, ~s(#event_starts_at_local[value="2026-11-18T18:00"]))
+      assert has_element?(form_view, ~s(#event_ends_at_local[value="2026-11-18T21:00"]))
+
+      {:ok, show, html} =
+        form_view
+        |> form("#event-form",
+          event: %{title: "Renamed meetup", ends_at_local: "2026-11-18T22:00"}
+        )
+        |> render_submit()
+        |> follow_redirect(conn)
+
+      assert html =~ "Event updated."
+      assert has_element?(show, "#event-title", "Renamed meetup")
+      assert has_element?(show, "#event-when", "6:00pm to 10:00pm")
+
+      assert has_element?(show, "#publish-event[data-confirm]", "Publish")
+      show |> element("#publish-event") |> render_click()
+
+      assert has_element?(show, "#event-state", "Published")
+      assert has_element?(show, "#event-published-at")
+      refute has_element?(show, "#publish-event")
+      assert Repo.get!(Event, event.id).state == :published
+
+      {:ok, form_view, _html} =
+        show |> element("#edit-event") |> render_click() |> follow_redirect(conn)
+
+      {:ok, show, _html} =
+        form_view
+        |> form("#event-form", event: %{title: "Renamed again"})
+        |> render_submit()
+        |> follow_redirect(conn)
+
+      assert has_element?(show, "#event-title", "Renamed again")
+      assert has_element?(show, "#event-state", "Published")
+    end
+
+    test "shows field errors for a bad Event", %{conn: conn} do
+      venue = venue_fixture()
+      {:ok, view, _html} = live(conn, ~p"/co-host/events/new")
+
+      html =
+        view
+        |> form("#event-form",
+          event: %{
+            title: "T",
+            description: "D",
+            starts_at_local: "2026-10-04T02:30",
+            ends_at_local: "2026-10-04T05:00",
+            venue_id: venue.id
+          }
+        )
+        |> render_submit()
+
+      assert html =~ "falls in a daylight saving change, pick another time"
+      assert Repo.aggregate(Event, :count) == 0
+    end
+
+    test "the form points at the Venue page when there are no Venues", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/co-host/events/new")
+
+      assert has_element?(view, ~s(#no-venues a[href="/co-host/venues/new"]))
+    end
+
+    test "lists Events newest first with their state", %{conn: conn} do
+      draft =
+        event_fixture(%{
+          title: "Later draft",
+          starts_at: ~U[2026-12-10 07:00:00Z],
+          ends_at: ~U[2026-12-10 09:00:00Z]
+        })
+
+      published = event_fixture(%{title: "Earlier event", state: :published})
+
+      {:ok, view, _html} = live(conn, ~p"/co-host/events")
+
+      assert has_element?(view, "#event-state-#{draft.id}", "Draft")
+      assert has_element?(view, "#event-state-#{published.id}", "Published")
+      assert has_element?(view, ~s(#events a[href="/co-host/events/#{draft.id}"]), "Later draft")
+
+      html = render(view)
+      assert :binary.match(html, "Later draft") < :binary.match(html, "Earlier event")
+    end
+
+    test "a stale page refuses a revoked Co-host", %{conn: conn, co_host: co_host} do
+      event = event_fixture()
+      {:ok, view, _html} = live(conn, ~p"/co-host/events/#{event.id}")
+
+      other = member_fixture(%{co_host: true})
+      assert {:ok, _} = Accounts.revoke_co_host(Scope.for_member(other), co_host)
+
+      view |> element("#publish-event") |> render_click()
+
+      {path, flash} = assert_redirect(view)
+      assert path == "/"
+      assert flash["error"] == "Only Co-hosts can open that page."
+      assert Repo.get!(Event, event.id).state == :draft
+    end
+
+    test "publishing an Event that is already Published flashes an error", %{conn: conn} do
+      event = event_fixture()
+      {:ok, view, _html} = live(conn, ~p"/co-host/events/#{event.id}")
+
+      Repo.update_all(from(e in Event, where: e.id == ^event.id), set: [state: :published])
+
+      html = view |> element("#publish-event") |> render_click()
+
+      assert html =~ "That Event is already Published."
+    end
+  end
+end

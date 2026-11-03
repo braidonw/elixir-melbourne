@@ -39,7 +39,7 @@ defmodule ElixirMelbourneWeb.Layouts do
               <.nav_link href={~p"/talks"}>Talks</.nav_link>
               <.nav_link href={~p"/members"}>Members</.nav_link>
               <.nav_link href={~p"/propose"}>Propose a talk</.nav_link>
-              <.nav_link :if={Scope.co_host?(@current_scope)} href={~p"/co-host/members"}>
+              <.nav_link :if={Scope.co_host?(@current_scope)} href={~p"/co-host/events"}>
                 Co-host
               </.nav_link>
             </ul>
@@ -73,6 +73,36 @@ defmodule ElixirMelbourneWeb.Layouts do
     </div>
 
     <.flash_group flash={@flash} />
+    """
+  end
+
+  @doc """
+  Renders the tabs shared by every Co-host page.
+  """
+  attr :active, :atom, required: true, values: [:events, :venues, :members]
+
+  def co_host_nav(assigns) do
+    ~H"""
+    <nav aria-label="Co-host" class="tabs tabs-border mb-8">
+      <.link
+        navigate={~p"/co-host/events"}
+        class={["tab min-h-11", @active == :events && "tab-active"]}
+      >
+        Events
+      </.link>
+      <.link
+        navigate={~p"/co-host/venues"}
+        class={["tab min-h-11", @active == :venues && "tab-active"]}
+      >
+        Venues
+      </.link>
+      <.link
+        navigate={~p"/co-host/members"}
+        class={["tab min-h-11", @active == :members && "tab-active"]}
+      >
+        Members
+      </.link>
+    </nav>
     """
   end
 

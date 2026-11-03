@@ -57,20 +57,20 @@ defmodule ElixirMelbourneWeb.SiteShellTest do
 
       {:ok, view, _html} = live(conn, ~p"/")
 
-      assert has_element?(view, ~s(nav[aria-label="Main"] a[href="/co-host/members"]), "Co-host")
+      assert has_element?(view, ~s(nav[aria-label="Main"] a[href="/co-host/events"]), "Co-host")
     end
 
     test "hides the Co-host link from a plain Member", %{conn: conn} do
       conn = log_in_member(conn, ElixirMelbourne.AccountsFixtures.member_fixture())
       {:ok, view, _html} = live(conn, ~p"/")
 
-      refute has_element?(view, ~s(a[href="/co-host/members"]))
+      refute has_element?(view, ~s(a[href="/co-host/events"]))
     end
 
     test "hides the Co-host link from a visitor", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/")
 
-      refute has_element?(view, ~s(a[href="/co-host/members"]))
+      refute has_element?(view, ~s(a[href="/co-host/events"]))
     end
   end
 

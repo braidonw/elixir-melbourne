@@ -21,7 +21,7 @@ defmodule ElixirMelbourneWeb.CoHost.MemberShowLive do
         {:noreply, assign(socket, :member, member)}
 
       {:error, :not_co_host} ->
-        {:noreply, refuse(socket)}
+        {:noreply, MemberAuth.refuse_not_co_host(socket)}
     end
   end
 
@@ -34,20 +34,15 @@ defmodule ElixirMelbourneWeb.CoHost.MemberShowLive do
         {:noreply, assign(socket, :member, member)}
 
       {:error, :not_co_host} ->
-        {:noreply, refuse(socket)}
+        {:noreply, MemberAuth.refuse_not_co_host(socket)}
     end
-  end
-
-  defp refuse(socket) do
-    socket
-    |> put_flash(:error, "Only Co-hosts can open that page.")
-    |> push_navigate(to: ~p"/")
   end
 
   @impl true
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
+      <Layouts.co_host_nav active={:members} />
       <section class="flex max-w-2xl flex-col items-start gap-6">
         <.link navigate={~p"/co-host/members"} class="inline-flex min-h-11 items-center font-medium">
           <.icon name="hero-arrow-left" class="me-1 size-4" /> Members

@@ -196,6 +196,15 @@ defmodule ElixirMelbourneWeb.MemberAuth do
     end
   end
 
+  @doc """
+  Flashes the Co-host refusal and sends the LiveView home.
+  """
+  def refuse_not_co_host(socket) do
+    socket
+    |> Phoenix.LiveView.put_flash(:error, "Only Co-hosts can open that page.")
+    |> Phoenix.LiveView.push_navigate(to: ~p"/")
+  end
+
   defp mount_current_scope(socket, session) do
     Phoenix.Component.assign_new(socket, :current_scope, fn ->
       current_scope(session["member_token"])
