@@ -12,6 +12,7 @@ config :elixir_melbourne,
   generators: [timestamp_type: :utc_datetime]
 
 config :elixir_melbourne, Oban,
+  engine: Oban.Engines.Lite,
   repo: ElixirMelbourne.Repo,
   queues: [default: 10, mailers: 10],
   pruner: [max_age: {7, :days}],

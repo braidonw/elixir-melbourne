@@ -8,10 +8,8 @@ defmodule ElixirMelbourne.DataCase do
 
   Finally, if the test case interacts with the database,
   we enable the SQL sandbox, so changes done to the database
-  are reverted at the end of every test. If you are using
-  PostgreSQL, you can even run database tests asynchronously
-  by setting `use ElixirMelbourne.DataCase, async: true`, although
-  this option is not recommended for other databases.
+  are reverted at the end of every test. SQLite allows a single
+  writer, so tests that write to the database stay `async: false`.
   """
 
   use ExUnit.CaseTemplate
