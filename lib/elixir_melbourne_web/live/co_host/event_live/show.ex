@@ -82,6 +82,13 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Show do
             Publish
           </button>
           <.link
+            id="view-public-page"
+            navigate={~p"/events/#{@event.id}"}
+            class="btn btn-outline"
+          >
+            View public page
+          </.link>
+          <.link
             id="edit-event"
             navigate={~p"/co-host/events/#{@event.id}/edit"}
             class="btn btn-outline"

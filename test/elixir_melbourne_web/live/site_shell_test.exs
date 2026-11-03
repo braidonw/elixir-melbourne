@@ -40,7 +40,7 @@ defmodule ElixirMelbourneWeb.SiteShellTest do
       conn: conn,
       member: member
     } do
-      doc = conn |> get(~p"/events") |> html_response(200) |> LazyHTML.from_document()
+      doc = conn |> get(~p"/talks") |> html_response(200) |> LazyHTML.from_document()
 
       assert doc |> LazyHTML.query("header #current-member") |> LazyHTML.text() |> String.trim() ==
                member.display_name
