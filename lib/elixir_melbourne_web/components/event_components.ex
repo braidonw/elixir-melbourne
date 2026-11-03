@@ -64,12 +64,29 @@ defmodule ElixirMelbourneWeb.EventComponents do
   attr :class, :any, default: nil
 
   def speakers(assigns) do
-    assigns = assign(assigns, :last_index, length(assigns.speakers) - 1)
+    entries =
+      for {speaker, index} <- Enum.with_index(assigns.speakers) do
+        %{
+          name: Speaker.display_name(speaker),
+          href: link_href(speaker, assigns.linked),
+          separator?: index > 0
+        }
+      end
+
+    assigns = assign(assigns, :entries, entries)
 
     ~H"""
-    <span id={@id} class={@class} phx-no-format><span :for={{speaker, index} <- Enum.with_index(@speakers)}><a :if={@linked && speaker.link_url} href={speaker.link_url} rel="noopener noreferrer" class="font-semibold">{Speaker.display_name(speaker)}</a><span :if={!(@linked && speaker.link_url)}>{Speaker.display_name(speaker)}</span><span :if={index < @last_index}>, </span></span></span>
+    <span id={@id} class={@class}><span :for={entry <- @entries}><span :if={entry.separator?}>, </span><a
+      :if={entry.href}
+      href={entry.href}
+      rel="noopener noreferrer"
+      class="font-semibold"
+    >{entry.name}</a><span :if={!entry.href}>{entry.name}</span></span></span>
     """
   end
+
+  defp link_href(%Speaker{link_url: "https://" <> _ = url}, true), do: url
+  defp link_href(%Speaker{}, _linked), do: nil
 
   @doc """
   Renders a Talk as a card linking to its page, with its Event.

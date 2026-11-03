@@ -205,15 +205,32 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
 
     test "Recent Talks shows at most six Talks", %{conn: conn} do
       ended = past(%{})
-      for _ <- 1..7, do: talk_fixture(ended)
+      [seventh | shown] = Enum.reverse(for _ <- 1..7, do: talk_fixture(ended))
 
       {:ok, view, _html} = live(conn, ~p"/")
 
-      assert view
-             |> render()
-             |> LazyHTML.from_fragment()
-             |> LazyHTML.query(~s(#recent-talks-list > a))
-             |> Enum.count() == 6
+      for talk <- shown do
+        assert has_element?(view, "#recent-talks-list #talk-card-#{talk.id}")
+      end
+
+      refute has_element?(view, "#talk-card-#{seventh.id}")
+    end
+
+    test "a Draft Event's Talks are in neither the hero nor Recent Talks", %{conn: conn} do
+      draft = draft_in(3, %{title: "Secret draft"})
+      published = upcoming(%{title: "Public meetup"})
+      old_draft = draft_in(-14, %{})
+      hidden = talk_fixture(draft)
+      hidden_old = talk_fixture(old_draft)
+      visible = talk_fixture(published)
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, "#next-event-talk-count", "1 Talk")
+      assert has_element?(view, "#next-talk-link-#{visible.id}")
+      refute has_element?(view, "#next-talk-link-#{hidden.id}")
+      refute has_element?(view, "#talk-card-#{hidden_old.id}")
+      refute has_element?(view, "#recent-talks")
     end
   end
 

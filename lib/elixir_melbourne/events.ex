@@ -188,7 +188,7 @@ defmodule ElixirMelbourne.Events do
       from t in Talk,
         join: e in assoc(t, :event),
         where: e.state == :published,
-        order_by: [desc: e.starts_at, asc: t.id],
+        order_by: [desc: e.starts_at, desc: e.id, asc: t.id],
         preload: [:event, speakers: :member]
     )
   end
@@ -204,7 +204,7 @@ defmodule ElixirMelbourne.Events do
       from t in Talk,
         join: e in assoc(t, :event),
         where: e.state == :published and e.ends_at <= ^now,
-        order_by: [desc: e.starts_at, asc: t.id],
+        order_by: [desc: e.starts_at, desc: e.id, asc: t.id],
         limit: ^limit,
         preload: [:event, speakers: :member]
     )

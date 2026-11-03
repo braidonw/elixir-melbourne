@@ -497,6 +497,22 @@ defmodule ElixirMelbourne.EventsTest do
       assert id == new_talk.id
     end
 
+    test "archive and recent Talks keep Events with the same start apart, higher Event id first" do
+      starts_at = ~U[2026-10-01 07:00:00Z]
+      ends_at = ~U[2026-10-01 10:00:00Z]
+      first = published(starts_at, ends_at)
+      second = published(starts_at, ends_at)
+
+      first_a = talk_fixture(first)
+      second_a = talk_fixture(second)
+      first_b = talk_fixture(first)
+      second_b = talk_fixture(second)
+      expected = [second_a.id, second_b.id, first_a.id, first_b.id]
+
+      assert Enum.map(Events.list_archive_talks(), & &1.id) == expected
+      assert Enum.map(Events.list_recent_talks(@now, 6), & &1.id) == expected
+    end
+
     test "a Talk on an Event that ends exactly now is recent" do
       ended = published(~U[2026-11-09 21:00:00Z], @now)
       talk = talk_fixture(ended)

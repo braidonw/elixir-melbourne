@@ -23,7 +23,7 @@ defmodule ElixirMelbourneWeb.TalkLive.Index do
       <div class="flex flex-col gap-8">
         <h1 class="text-4xl sm:text-5xl">Talks</h1>
         <p :if={@talks_empty?} id="no-talks" class="text-muted">
-          No Talks have been published yet.
+          No Talks yet.
         </p>
         <div id="talks-list" phx-update="stream" class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           <.talk_card :for={{_id, talk} <- @streams.talks} talk={talk} />

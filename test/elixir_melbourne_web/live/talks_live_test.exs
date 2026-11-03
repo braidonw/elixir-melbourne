@@ -114,6 +114,18 @@ defmodule ElixirMelbourneWeb.TalksLiveTest do
       refute has_element?(view, "#other-talks")
     end
 
+    test "a guest whose stored link is not https is not linked", %{conn: conn} do
+      talk =
+        talk_fixture(published_event(), %{
+          speakers: [%Speaker{name: "Grace Hopper", link_url: "javascript:alert(1)"}]
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/talks/#{talk.id}")
+
+      assert has_element?(view, "#talk-speakers", "Grace Hopper")
+      refute has_element?(view, "#talk-speakers a")
+    end
+
     test "a guest without a link is not linked", %{conn: conn} do
       talk = talk_fixture(published_event(), %{speakers: [%Speaker{name: "Grace Hopper"}]})
 

@@ -6,6 +6,8 @@ defmodule ElixirMelbourneWeb.HomeLive do
   alias ElixirMelbourne.Events
   alias ElixirMelbourneWeb.EventTime
 
+  @recent_talks_limit 6
+
   @impl true
   def mount(_params, _session, socket) do
     now = DateTime.utc_now()
@@ -17,7 +19,7 @@ defmodule ElixirMelbourneWeb.HomeLive do
       end
 
     next_talks = if next_event, do: Events.list_talks_for_event(next_event), else: []
-    recent_talks = Events.list_recent_talks(now, 6)
+    recent_talks = Events.list_recent_talks(now, @recent_talks_limit)
 
     {:ok,
      socket
@@ -83,20 +85,22 @@ defmodule ElixirMelbourneWeb.HomeLive do
               <li
                 :for={{id, talk} <- @streams.next_talks}
                 id={id}
-                class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-box border border-base-300 bg-white px-5 py-4"
+                class="card card-border border-base-300 bg-white"
               >
-                <.link
-                  id={"next-talk-link-#{talk.id}"}
-                  navigate={~p"/talks/#{talk.id}"}
-                  class="font-semibold"
-                >
-                  {talk.title}
-                </.link>
-                <.speakers
-                  id={"next-talk-speakers-#{talk.id}"}
-                  speakers={talk.speakers}
-                  class="text-muted"
-                />
+                <div class="card-body flex-row flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 py-4">
+                  <.link
+                    id={"next-talk-link-#{talk.id}"}
+                    navigate={~p"/talks/#{talk.id}"}
+                    class="font-semibold"
+                  >
+                    {talk.title}
+                  </.link>
+                  <.speakers
+                    id={"next-talk-speakers-#{talk.id}"}
+                    speakers={talk.speakers}
+                    class="text-muted"
+                  />
+                </div>
               </li>
             </ol>
             <.link
