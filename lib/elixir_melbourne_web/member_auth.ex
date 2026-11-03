@@ -161,11 +161,19 @@ defmodule ElixirMelbourneWeb.MemberAuth do
 
   @doc """
   LiveView `on_mount` hooks. `:mount_current_scope` assigns the current scope, and
-  `:require_authenticated` also redirects to the sign in page when nobody is signed in.
+  `:redirect_if_authenticated` sends a signed-in Member home. `:require_authenticated` also redirects to the sign in page when nobody is signed in.
   `:require_co_host` runs after it and sends a signed-in Member who is not a Co-host home.
   """
   def on_mount(:mount_current_scope, _params, session, socket) do
     {:cont, mount_current_scope(socket, session)}
+  end
+
+  def on_mount(:redirect_if_authenticated, _params, _session, socket) do
+    if socket.assigns.current_scope do
+      {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/")}
+    else
+      {:cont, socket}
+    end
   end
 
   def on_mount(:require_authenticated, _params, session, socket) do
