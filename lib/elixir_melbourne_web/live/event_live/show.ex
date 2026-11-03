@@ -20,7 +20,17 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
      |> assign(:rsvp_state, Events.get_rsvp_state(scope, event))
      |> assign(:rsvp_totals, Events.rsvp_totals(event))
      |> assign(:talks_empty?, talks == [])
-     |> stream(:talks, talks, dom_id: &"talk-#{&1.id}")}
+     |> stream(:talks, talks, dom_id: &"talk-#{&1.id}")
+     |> schedule_rsvp_check()}
+  end
+
+  defp schedule_rsvp_check(socket) do
+    if connected?(socket) and socket.assigns.rsvps_open? do
+      delay_ms = Events.rsvp_check_delay_ms(socket.assigns.event, DateTime.utc_now())
+      Process.send_after(self(), :check_rsvps_open, delay_ms)
+    end
+
+    socket
   end
 
   @impl true
@@ -41,6 +51,17 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
          |> assign(:rsvp_totals, Events.rsvp_totals(event))
          |> put_flash(:error, "RSVPs have closed for this Event.")}
     end
+  end
+
+  @impl true
+  def handle_info(:check_rsvps_open, socket) do
+    event = Events.get_event!(socket.assigns.current_scope, socket.assigns.event.id)
+
+    {:noreply,
+     socket
+     |> assign(:event, event)
+     |> assign(:rsvps_open?, Events.rsvps_open?(event, DateTime.utc_now()))
+     |> schedule_rsvp_check()}
   end
 
   defp parse_rsvp_state("going"), do: :going

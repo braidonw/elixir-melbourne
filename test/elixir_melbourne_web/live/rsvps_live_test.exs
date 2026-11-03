@@ -11,16 +11,6 @@ defmodule ElixirMelbourneWeb.RsvpsLiveTest do
   alias ElixirMelbourne.Events.Event
   alias ElixirMelbourne.Repo
 
-  defp published_in(days) do
-    starts_at = DateTime.add(DateTime.utc_now(:second), days, :day)
-
-    event_fixture(%{
-      state: :published,
-      starts_at: starts_at,
-      ends_at: DateTime.add(starts_at, 3, :hour)
-    })
-  end
-
   defp start_in_the_past(event) do
     past = DateTime.add(DateTime.utc_now(:second), -1, :hour)
     Repo.update_all(from(e in Event, where: e.id == ^event.id), set: [starts_at: past])
@@ -29,7 +19,7 @@ defmodule ElixirMelbourneWeb.RsvpsLiveTest do
   for {name, path} <- [home: "/", event: "/events/:id"] do
     describe "#{name} RSVP panel" do
       setup do
-        event = published_in(7)
+        event = event_fixture(%{state: :published})
         %{event: event, path: String.replace(unquote(path), ":id", to_string(event.id))}
       end
 
@@ -82,6 +72,18 @@ defmodule ElixirMelbourneWeb.RsvpsLiveTest do
         refute has_element?(view, "#rsvp-going")
       end
 
+      test "the panel closes when the Event starts", ctx do
+        %{conn: conn, event: event, path: path} = ctx
+        {:ok, view, _html} = live(log_in_member(conn, member_fixture()), path)
+        assert has_element?(view, "#rsvp-going")
+
+        start_in_the_past(event)
+        send(view.pid, :check_rsvps_open)
+
+        assert has_element?(view, "#rsvp-closed")
+        refute has_element?(view, "#rsvp-going")
+      end
+
       test "a visitor sees the totals and a sign-in prompt, no buttons", ctx do
         %{conn: conn, event: event, path: path} = ctx
         rsvp_fixture(event, member_fixture(), :maybe)
@@ -115,7 +117,7 @@ defmodule ElixirMelbourneWeb.RsvpsLiveTest do
 
         assert has_element?(view, "#rsvp-closed")
         refute has_element?(view, "#rsvp-going")
-        assert render(view) =~ "RSVPs have closed for this Event."
+        assert has_element?(view, "#flash-error", "RSVPs have closed for this Event.")
         assert Events.get_rsvp_state(Scope.for_member(member), event) == nil
       end
     end
@@ -132,7 +134,7 @@ defmodule ElixirMelbourneWeb.RsvpsLiveTest do
   end
 
   test "Home shows the panel only for the Next Event", %{conn: conn} do
-    published_in(7)
+    event_fixture(%{state: :published})
 
     {:ok, view, _html} = live(conn, ~p"/")
     assert has_element?(view, "#next-event #rsvp-panel")

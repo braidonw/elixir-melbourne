@@ -29,6 +29,7 @@ defmodule ElixirMelbourneWeb.HomeLive do
      |> assign(:next_talk_count, length(next_talks))
      |> assign(:recent_talks?, recent_talks != [])
      |> assign_rsvp(socket.assigns.current_scope, next_event, now)
+     |> schedule_rsvp_check()
      |> stream(:other_events, other_events, dom_id: &"event-card-#{&1.id}")
      |> stream(:next_talks, next_talks, dom_id: &"next-talk-#{&1.id}")
      |> stream(:recent_talks, recent_talks, dom_id: &"talk-card-#{&1.id}")}
@@ -46,6 +47,15 @@ defmodule ElixirMelbourneWeb.HomeLive do
     |> assign(:rsvps_open?, Events.rsvps_open?(event, now))
     |> assign(:rsvp_state, Events.get_rsvp_state(scope, event))
     |> assign(:rsvp_totals, Events.rsvp_totals(event))
+  end
+
+  defp schedule_rsvp_check(socket) do
+    if connected?(socket) and socket.assigns.rsvps_open? do
+      delay_ms = Events.rsvp_check_delay_ms(socket.assigns.next_event, DateTime.utc_now())
+      Process.send_after(self(), :check_rsvps_open, delay_ms)
+    end
+
+    socket
   end
 
   @impl true
@@ -66,6 +76,17 @@ defmodule ElixirMelbourneWeb.HomeLive do
          |> assign(:rsvp_totals, Events.rsvp_totals(event))
          |> put_flash(:error, "RSVPs have closed for this Event.")}
     end
+  end
+
+  @impl true
+  def handle_info(:check_rsvps_open, socket) do
+    event = Events.get_event!(socket.assigns.current_scope, socket.assigns.next_event.id)
+
+    {:noreply,
+     socket
+     |> assign(:next_event, event)
+     |> assign(:rsvps_open?, Events.rsvps_open?(event, DateTime.utc_now()))
+     |> schedule_rsvp_check()}
   end
 
   defp parse_rsvp_state("going"), do: :going

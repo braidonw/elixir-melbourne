@@ -798,6 +798,15 @@ defmodule ElixirMelbourne.EventsTest do
       refute Events.rsvps_open?(event_fixture(), DateTime.utc_now())
     end
 
+    test "rsvp_check_delay_ms/2 counts down to the start and is capped at 24 hours" do
+      event = published_event()
+      starts_at = event.starts_at
+
+      assert Events.rsvp_check_delay_ms(event, DateTime.add(starts_at, -90, :second)) == 90_000
+      assert Events.rsvp_check_delay_ms(event, DateTime.add(starts_at, -3, :day)) == 86_400_000
+      assert Events.rsvp_check_delay_ms(event, DateTime.add(starts_at, 1, :second)) == 0
+    end
+
     test "get_rsvp_state/2 is nil for a visitor and the Member's answer otherwise", %{
       member: member
     } do

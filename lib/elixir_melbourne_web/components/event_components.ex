@@ -137,7 +137,9 @@ defmodule ElixirMelbourneWeb.EventComponents do
       class={["card bg-primary text-primary-content", @class]}
     >
       <div class="card-body gap-4 p-7">
-        <h2 id="rsvp-heading" class="card-title text-2xl">Are you coming?</h2>
+        <h2 id="rsvp-heading" class="card-title text-2xl">
+          {if @open?, do: "Are you coming?", else: "RSVPs"}
+        </h2>
         <%= cond do %>
           <% !@open? -> %>
             <p id="rsvp-closed" class="font-semibold">RSVPs are not open</p>
@@ -158,7 +160,7 @@ defmodule ElixirMelbourneWeb.EventComponents do
                 phx-value-state={state}
                 aria-pressed={to_string(@state == state)}
                 class={[
-                  "btn min-h-11 rounded-full border-2 border-primary-content font-semibold",
+                  "btn min-h-11 rounded-full border-2 border-primary-content font-semibold focus-visible:outline-primary-content",
                   if(@state == state,
                     do: "bg-primary-content text-primary",
                     else: "bg-transparent text-primary-content hover:bg-primary-content/15"
@@ -168,11 +170,12 @@ defmodule ElixirMelbourneWeb.EventComponents do
                 {answer_label(state)}
               </button>
             </div>
+            <p id="rsvp-note" class="text-sm">Free. RSVPs close when the Event starts.</p>
           <% true -> %>
             <.link
               id="rsvp-sign-in"
               navigate={~p"/sign-in"}
-              class="btn min-h-11 self-start rounded-full bg-primary-content font-semibold text-primary"
+              class="btn min-h-11 self-start rounded-full bg-primary-content font-semibold text-primary focus-visible:outline-primary-content"
             >
               Sign in to RSVP
             </.link>

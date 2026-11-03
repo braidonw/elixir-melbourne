@@ -238,12 +238,25 @@ defmodule ElixirMelbourne.Events do
 
   ## RSVPs
 
+  @max_rsvp_check_delay_ms :timer.hours(24)
+
   @doc """
   Whether RSVPs are being taken. Only a Published Event that has not started takes them.
   """
   @spec rsvps_open?(Event.t(), DateTime.t()) :: boolean()
   def rsvps_open?(%Event{} = event, %DateTime{} = now) do
     event.state == :published and DateTime.compare(event.starts_at, now) == :gt
+  end
+
+  @doc """
+  Milliseconds until the next check of whether RSVPs have closed, capped at 24 hours.
+  """
+  @spec rsvp_check_delay_ms(Event.t(), DateTime.t()) :: non_neg_integer()
+  def rsvp_check_delay_ms(%Event{} = event, %DateTime{} = now) do
+    event.starts_at
+    |> DateTime.diff(now, :millisecond)
+    |> max(0)
+    |> min(@max_rsvp_check_delay_ms)
   end
 
   @doc """
