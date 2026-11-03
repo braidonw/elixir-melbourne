@@ -116,4 +116,76 @@ defmodule ElixirMelbourneWeb.EventComponents do
     </.link>
     """
   end
+
+  @doc """
+  Renders the RSVP panel for an Event.
+
+  A closed Event shows the totals and the Member's fixed answer. An open one shows the answer
+  buttons to a signed-in Member and a sign-in prompt to a visitor.
+  """
+  attr :open?, :boolean, required: true
+  attr :signed_in?, :boolean, required: true
+  attr :state, :atom, values: [nil, :going, :maybe, :not_going], required: true
+  attr :totals, :map, required: true
+  attr :class, :any, default: nil
+
+  def rsvp_panel(assigns) do
+    ~H"""
+    <section
+      id="rsvp-panel"
+      aria-labelledby="rsvp-heading"
+      class={["card bg-primary text-primary-content", @class]}
+    >
+      <div class="card-body gap-4 p-7">
+        <h2 id="rsvp-heading" class="card-title text-2xl">Are you coming?</h2>
+        <%= cond do %>
+          <% !@open? -> %>
+            <p id="rsvp-closed" class="font-semibold">RSVPs are not open</p>
+            <p :if={@state} id="rsvp-answer">Your answer: {answer_label(@state)}</p>
+          <% @signed_in? -> %>
+            <div role="group" aria-label="Your RSVP" class="flex flex-wrap gap-2">
+              <button
+                :for={
+                  {state, id} <- [
+                    going: "rsvp-going",
+                    maybe: "rsvp-maybe",
+                    not_going: "rsvp-not-going"
+                  ]
+                }
+                id={id}
+                type="button"
+                phx-click="rsvp"
+                phx-value-state={state}
+                aria-pressed={to_string(@state == state)}
+                class={[
+                  "btn min-h-11 rounded-full border-2 border-primary-content font-semibold",
+                  if(@state == state,
+                    do: "bg-primary-content text-primary",
+                    else: "bg-transparent text-primary-content hover:bg-primary-content/15"
+                  )
+                ]}
+              >
+                {answer_label(state)}
+              </button>
+            </div>
+          <% true -> %>
+            <.link
+              id="rsvp-sign-in"
+              navigate={~p"/sign-in"}
+              class="btn min-h-11 self-start rounded-full bg-primary-content font-semibold text-primary"
+            >
+              Sign in to RSVP
+            </.link>
+        <% end %>
+        <p id="rsvp-totals" class="border-t border-primary-content/30 pt-4">
+          {@totals.going} going, {@totals.maybe} maybe
+        </p>
+      </div>
+    </section>
+    """
+  end
+
+  defp answer_label(:going), do: "Going"
+  defp answer_label(:maybe), do: "Maybe"
+  defp answer_label(:not_going), do: "Not going"
 end

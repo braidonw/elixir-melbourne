@@ -1,9 +1,10 @@
 defmodule ElixirMelbourne.EventsFixtures do
   @moduledoc """
-  Test helpers for creating Venues, Events and Talks.
+  Test helpers for creating Venues, Events, Talks and RSVPs.
   """
 
   alias ElixirMelbourne.Events.Event
+  alias ElixirMelbourne.Events.Rsvp
   alias ElixirMelbourne.Events.Speaker
   alias ElixirMelbourne.Events.Talk
   alias ElixirMelbourne.Events.Venue
@@ -47,5 +48,9 @@ defmodule ElixirMelbourne.EventsFixtures do
       })
 
     Talk |> struct!(attrs) |> Repo.insert!()
+  end
+
+  def rsvp_fixture(event, member, state) do
+    Repo.insert!(%Rsvp{event_id: event.id, member_id: member.id, state: state})
   end
 end

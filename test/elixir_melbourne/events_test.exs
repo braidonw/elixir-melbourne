@@ -8,6 +8,7 @@ defmodule ElixirMelbourne.EventsTest do
   alias ElixirMelbourne.Accounts.Scope
   alias ElixirMelbourne.Events
   alias ElixirMelbourne.Events.Event
+  alias ElixirMelbourne.Events.Rsvp
   alias ElixirMelbourne.Events.Speaker
   alias ElixirMelbourne.Events.Talk
   alias ElixirMelbourne.Events.Venue
@@ -731,6 +732,102 @@ defmodule ElixirMelbourne.EventsTest do
       assert %Talk{id: id} = Events.get_talk!(nil, published_talk.id)
       assert id == published_talk.id
       assert %Talk{event: %Event{venue: %Venue{}}} = Events.get_talk!(member, published_talk.id)
+    end
+  end
+
+  describe "RSVPs" do
+    defp published_event(attrs \\ %{}), do: event_fixture(Map.put(attrs, :state, :published))
+
+    defp started_event do
+      starts_at = DateTime.add(DateTime.utc_now(:second), -1, :second)
+      published_event(%{starts_at: starts_at, ends_at: DateTime.add(starts_at, 3, :hour)})
+    end
+
+    test "rsvp/3 records the Member's answer", %{member: member} do
+      event = published_event()
+
+      assert {:ok, %Rsvp{state: :going}} = Events.rsvp(member, event, :going)
+      assert Events.get_rsvp_state(member, event) == :going
+    end
+
+    test "rsvp/3 changes an answer instead of adding another", %{member: member} do
+      event = published_event()
+
+      {:ok, _} = Events.rsvp(member, event, :going)
+      assert {:ok, %Rsvp{state: :maybe}} = Events.rsvp(member, event, :maybe)
+
+      assert Events.get_rsvp_state(member, event) == :maybe
+      assert Repo.aggregate(Rsvp, :count) == 1
+    end
+
+    test "rsvp/3 is refused once the Event has started", %{member: member} do
+      event = started_event()
+
+      assert {:error, :rsvps_closed} = Events.rsvp(member, event, :going)
+      assert Events.get_rsvp_state(member, event) == nil
+    end
+
+    test "rsvp/3 checks the stored Event, not the struct passed in", %{member: member} do
+      event = published_event()
+      started = started_event()
+
+      Repo.update_all(from(e in Event, where: e.id == ^event.id),
+        set: [starts_at: started.starts_at]
+      )
+
+      assert {:error, :rsvps_closed} = Events.rsvp(member, event, :going)
+    end
+
+    test "rsvp/3 is refused on a Draft, even for a Co-host", %{co_host: co_host} do
+      draft = event_fixture()
+
+      assert {:error, :rsvps_closed} = Events.rsvp(co_host, draft, :going)
+      assert Repo.aggregate(Rsvp, :count) == 0
+    end
+
+    test "rsvps_open?/2 is false at exactly the start and after it" do
+      event = published_event()
+      starts_at = event.starts_at
+
+      assert Events.rsvps_open?(event, DateTime.add(starts_at, -1, :second))
+      refute Events.rsvps_open?(event, starts_at)
+      refute Events.rsvps_open?(event, DateTime.add(starts_at, 1, :second))
+    end
+
+    test "rsvps_open?/2 is false for a Draft" do
+      refute Events.rsvps_open?(event_fixture(), DateTime.utc_now())
+    end
+
+    test "get_rsvp_state/2 is nil for a visitor and the Member's answer otherwise", %{
+      member: member
+    } do
+      event = published_event()
+      rsvp_fixture(event, member.member, :not_going)
+
+      assert Events.get_rsvp_state(nil, event) == nil
+      assert Events.get_rsvp_state(member, event) == :not_going
+      assert Events.get_rsvp_state(Scope.for_member(member_fixture()), event) == nil
+    end
+
+    test "rsvp_totals/1 counts Going and Maybe and ignores Not going", %{member: member} do
+      event = published_event()
+      other = published_event()
+      rsvp_fixture(event, member.member, :going)
+      rsvp_fixture(event, member_fixture(), :going)
+      rsvp_fixture(event, member_fixture(), :maybe)
+      rsvp_fixture(event, member_fixture(), :not_going)
+      rsvp_fixture(other, member.member, :going)
+
+      assert Events.rsvp_totals(event) == %{going: 2, maybe: 1}
+      assert Events.rsvp_totals(published_event()) == %{going: 0, maybe: 0}
+    end
+
+    test "rsvp_totals/1 includes a second Member's new RSVP", %{member: member} do
+      event = published_event()
+      {:ok, _} = Events.rsvp(member, event, :maybe)
+      {:ok, _} = Events.rsvp(Scope.for_member(member_fixture()), event, :going)
+
+      assert Events.rsvp_totals(event) == %{going: 1, maybe: 1}
     end
   end
 end
