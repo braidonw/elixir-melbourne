@@ -29,6 +29,13 @@ defmodule ElixirMelbourneWeb.EventComponents do
           <span class="font-heading text-2xl font-extrabold">{EventTime.day(@event.starts_at)}</span>
         </span>
         <span class="flex min-w-0 flex-col">
+          <span
+            :if={@event.state == :cancelled}
+            id={"event-card-cancelled-#{@event.id}"}
+            class="badge badge-warning self-start font-semibold"
+          >
+            Cancelled
+          </span>
           <span class="card-title text-lg break-words">{@event.title}</span>
           <span class="text-muted">{EventTime.range(@event.starts_at, @event.ends_at)}</span>
           <span class="text-muted">{@event.venue.name}</span>

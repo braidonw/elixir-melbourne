@@ -15,6 +15,7 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Show do
      socket
      |> assign(:page_title, event.title)
      |> assign(:event, event)
+     |> assign(:now, DateTime.utc_now())
      |> stream(:talks, Events.list_talks_for_event(event))}
   end
 
@@ -31,6 +32,24 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Show do
          socket
          |> assign(:event, Events.get_event!(scope, event.id))
          |> put_flash(:info, "This Event is already Published.")}
+
+      {:error, :not_co_host} ->
+        {:noreply, MemberAuth.refuse_not_co_host(socket)}
+    end
+  end
+
+  def handle_event("cancel", _params, socket) do
+    %{current_scope: scope, event: event} = socket.assigns
+
+    case Events.cancel_event(scope, event) do
+      {:ok, event} ->
+        {:noreply, assign(socket, :event, event)}
+
+      {:error, :not_published} ->
+        {:noreply,
+         socket
+         |> assign(:event, Events.get_event!(scope, event.id))
+         |> put_flash(:error, "Only Published Events can be Cancelled.")}
 
       {:error, :not_co_host} ->
         {:noreply, MemberAuth.refuse_not_co_host(socket)}
@@ -97,6 +116,16 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Show do
           >
             Publish
           </button>
+          <button
+            :if={@event.state == :published and DateTime.compare(@event.ends_at, @now) == :gt}
+            id="cancel-event"
+            type="button"
+            phx-click="cancel"
+            data-confirm={"Cancel #{@event.title}? It stays on the site marked Cancelled and cannot be undone."}
+            class="btn btn-error btn-outline"
+          >
+            Cancel Event
+          </button>
           <.link
             id="view-public-page"
             navigate={~p"/events/#{@event.id}"}
@@ -110,6 +139,13 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Show do
             class="btn btn-outline"
           >
             Edit
+          </.link>
+          <.link
+            id="duplicate-event"
+            navigate={~p"/co-host/events/new?from=#{@event.id}"}
+            class="btn btn-outline"
+          >
+            Duplicate
           </.link>
         </div>
       </section>
