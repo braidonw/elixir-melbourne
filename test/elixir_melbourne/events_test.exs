@@ -344,6 +344,111 @@ defmodule ElixirMelbourne.EventsTest do
       assert {:error, :not_co_host} = Events.publish_event(scope, event)
       assert Repo.get!(Event, event.id).state == :draft
     end
+
+    test "a Cancelled Event returns :not_draft", %{co_host: co_host} do
+      event = event_fixture(%{state: :cancelled})
+
+      assert {:error, :not_draft} = Events.publish_event(co_host, event)
+      assert Repo.get!(Event, event.id).state == :cancelled
+    end
+  end
+
+  describe "cancel_event/2" do
+    test "moves a Published Event to Cancelled and keeps its RSVPs", %{
+      co_host: co_host,
+      member: member
+    } do
+      event = event_fixture(%{state: :published})
+      {:ok, _} = Events.rsvp(member, event, :going)
+
+      assert {:ok, cancelled} = Events.cancel_event(co_host, event)
+
+      assert cancelled.state == :cancelled
+      assert cancelled.venue.id == event.venue_id
+      assert Repo.get!(Event, event.id).state == :cancelled
+      assert Events.get_rsvp_state(member, event) == :going
+    end
+
+    test "refuses a Draft and an already Cancelled Event with :not_published", %{
+      co_host: co_host
+    } do
+      draft = event_fixture()
+      cancelled = event_fixture(%{state: :cancelled})
+
+      assert {:error, :not_published} = Events.cancel_event(co_host, draft)
+      assert {:error, :not_published} = Events.cancel_event(co_host, cancelled)
+      assert Repo.get!(Event, draft.id).state == :draft
+      assert Repo.get!(Event, cancelled.id).state == :cancelled
+    end
+
+    test "a non-Co-host gets :not_co_host and nothing changes", %{member: member} do
+      event = event_fixture(%{state: :published})
+
+      assert {:error, :not_co_host} = Events.cancel_event(member, event)
+      assert Repo.get!(Event, event.id).state == :published
+    end
+  end
+
+  describe "duplicate_event/1" do
+    test "copies the title, description, Venue and stream link into an unsaved Draft" do
+      original =
+        event_fixture(%{
+          state: :published,
+          published_at: ~U[2026-09-01 00:00:00Z],
+          stream_url: "https://stream.example.com/live"
+        })
+
+      talk_fixture(original)
+
+      copy = Events.duplicate_event(original)
+
+      assert copy.id == nil
+      assert copy.title == original.title
+      assert copy.description == original.description
+      assert copy.venue_id == original.venue_id
+      assert copy.stream_url == original.stream_url
+      assert copy.state == :draft
+      assert copy.published_at == nil
+      assert copy.starts_at == nil
+      assert copy.ends_at == nil
+      assert Repo.aggregate(Event, :count) == 1
+    end
+
+    test "moves 28 days later keeping the Melbourne wall-clock time across a daylight saving change" do
+      original =
+        event_fixture(%{
+          starts_at: ~U[2026-09-24 08:00:00Z],
+          ends_at: ~U[2026-09-24 11:00:00Z]
+        })
+
+      copy = Events.duplicate_event(original)
+
+      assert copy.starts_at_local == ~N[2026-10-22 18:00:00]
+      assert copy.ends_at_local == ~N[2026-10-22 21:00:00]
+    end
+
+    test "saving the copy creates a Draft at the shifted Melbourne time", %{co_host: co_host} do
+      original =
+        event_fixture(%{
+          starts_at: ~U[2026-09-24 08:00:00Z],
+          ends_at: ~U[2026-09-24 11:00:00Z]
+        })
+
+      copy = Events.duplicate_event(original)
+
+      attrs = %{
+        "title" => copy.title,
+        "description" => copy.description,
+        "venue_id" => copy.venue_id,
+        "starts_at_local" => NaiveDateTime.to_iso8601(copy.starts_at_local),
+        "ends_at_local" => NaiveDateTime.to_iso8601(copy.ends_at_local)
+      }
+
+      assert {:ok, saved} = Events.create_event(co_host, attrs)
+      assert saved.state == :draft
+      assert saved.starts_at == ~U[2026-10-22 07:00:00Z]
+      assert saved.ends_at == ~U[2026-10-22 10:00:00Z]
+    end
   end
 
   describe "reads" do
@@ -435,12 +540,29 @@ defmodule ElixirMelbourne.EventsTest do
       assert Events.list_past_events(@now) == []
     end
 
-    test "Drafts are in no list" do
+    test "Drafts are in no list, Cancelled Events are in both by end time" do
       event_fixture(%{starts_at: ~U[2026-11-18 07:00:00Z], ends_at: ~U[2026-11-18 10:00:00Z]})
       event_fixture(%{starts_at: ~U[2026-09-01 07:00:00Z], ends_at: ~U[2026-09-01 10:00:00Z]})
 
-      assert Events.list_upcoming_events(@now) == []
-      assert Events.list_past_events(@now) == []
+      upcoming =
+        published(~U[2026-11-18 07:00:00Z], ~U[2026-11-18 10:00:00Z], %{state: :cancelled})
+
+      past = published(~U[2026-09-01 07:00:00Z], ~U[2026-09-01 10:00:00Z], %{state: :cancelled})
+
+      assert [%Event{id: upcoming_id}] = Events.list_upcoming_events(@now)
+      assert upcoming_id == upcoming.id
+      assert [%Event{id: past_id}] = Events.list_past_events(@now)
+      assert past_id == past.id
+    end
+
+    test "Talks on a Cancelled Event are not in the archive or Recent Talks" do
+      cancelled =
+        published(~U[2026-10-01 07:00:00Z], ~U[2026-10-01 10:00:00Z], %{state: :cancelled})
+
+      talk_fixture(cancelled)
+
+      assert Events.list_archive_talks() == []
+      assert Events.list_recent_talks(@now, 6) == []
     end
 
     test "Events with the same start are ordered by id in both lists" do
@@ -776,6 +898,13 @@ defmodule ElixirMelbourne.EventsTest do
       )
 
       assert {:error, :rsvps_closed} = Events.rsvp(member, event, :going)
+    end
+
+    test "rsvp/3 is refused on a Cancelled Event", %{member: member} do
+      event = event_fixture(%{state: :cancelled})
+
+      assert {:error, :rsvps_closed} = Events.rsvp(member, event, :going)
+      assert Repo.aggregate(Rsvp, :count) == 0
     end
 
     test "rsvp/3 is refused on a Draft, even for a Co-host", %{co_host: co_host} do

@@ -11,7 +11,7 @@ defmodule ElixirMelbourne.Events.Event do
     field :description, :string
     field :starts_at, :utc_datetime
     field :ends_at, :utc_datetime
-    field :state, Ecto.Enum, values: [:draft, :published], default: :draft
+    field :state, Ecto.Enum, values: [:draft, :published, :cancelled], default: :draft
     field :published_at, :utc_datetime
     field :stream_url, :string
     field :starts_at_local, :naive_datetime, virtual: true
