@@ -60,7 +60,6 @@ defmodule ElixirMelbourneWeb.Router do
     delete "/sign-out", MemberSessionController, :delete
 
     get "/members", PlaceholderController, :show
-    get "/calendar", PlaceholderController, :show
   end
 
   scope "/", ElixirMelbourneWeb do

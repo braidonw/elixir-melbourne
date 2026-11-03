@@ -140,6 +140,14 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
               {EventTime.range(@event.starts_at, @event.ends_at)}
             </p>
             <a
+              :if={@event.state == :published}
+              id="add-to-calendar"
+              href={~p"/events/#{@event.id}/calendar.ics"}
+              class="btn btn-outline"
+            >
+              <.icon name="hero-calendar-days" class="size-5" /> Add to calendar
+            </a>
+            <a
               :if={@event.stream_url && @event.state != :cancelled}
               id="event-stream"
               href={@event.stream_url}
