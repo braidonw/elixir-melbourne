@@ -1,9 +1,9 @@
 defmodule ElixirMelbourne.Events do
   @moduledoc """
-  Events and the Venues that host them.
+  Events, the Venues that host them, and the Talks given at them.
 
   Writes take the acting scope and are refused unless that Member is a Co-host in
-  the database. A Draft Event is visible only to Co-hosts.
+  the database. A Draft Event, and its Talks, are visible only to Co-hosts.
   """
 
   import Ecto.Query, warn: false
@@ -12,6 +12,7 @@ defmodule ElixirMelbourne.Events do
   alias ElixirMelbourne.Accounts
   alias ElixirMelbourne.Accounts.Scope
   alias ElixirMelbourne.Events.Event
+  alias ElixirMelbourne.Events.Talk
   alias ElixirMelbourne.Events.Venue
   alias ElixirMelbourne.Repo
 
@@ -141,6 +142,65 @@ defmodule ElixirMelbourne.Events do
           {:error, :not_draft}
       end
     end)
+  end
+
+  ## Talks
+
+  @doc """
+  Gets a Talk with its Event, Venue and Speakers. A Talk on a Draft Event is returned only to a Co-host.
+
+  Raises `Ecto.NoResultsError` when the Talk does not exist or is hidden from the scope.
+  """
+  @spec get_talk!(Scope.t() | nil, integer() | String.t()) :: Talk.t()
+  def get_talk!(scope, id) do
+    query = from t in Talk, where: t.id == ^id, preload: [event: :venue, speakers: :member]
+
+    if Scope.co_host?(scope) do
+      Repo.one!(query)
+    else
+      Repo.one!(
+        from t in query,
+          join: e in assoc(t, :event),
+          where: e.state != :draft
+      )
+    end
+  end
+
+  @doc """
+  Lists an Event's Talks in the order they were added, with their Speakers.
+  """
+  @spec list_talks_for_event(Event.t()) :: [Talk.t()]
+  def list_talks_for_event(%Event{id: event_id}) do
+    Repo.all(
+      from t in Talk,
+        where: t.event_id == ^event_id,
+        order_by: [asc: t.id],
+        preload: [speakers: :member]
+    )
+  end
+
+  @spec change_talk(Talk.t(), map()) :: Changeset.t()
+  def change_talk(%Talk{} = talk, attrs \\ %{}), do: Talk.co_host_changeset(talk, attrs)
+
+  @spec create_talk(Scope.t(), Event.t(), map()) ::
+          {:ok, Talk.t()} | {:error, Changeset.t() | :not_co_host}
+  def create_talk(%Scope{} = actor, %Event{id: event_id}, attrs) do
+    as_co_host(actor, fn ->
+      %Talk{event_id: event_id} |> Talk.co_host_changeset(attrs) |> Repo.insert()
+    end)
+  end
+
+  @spec update_talk(Scope.t(), Talk.t(), map()) ::
+          {:ok, Talk.t()} | {:error, Changeset.t() | :not_co_host}
+  def update_talk(%Scope{} = actor, %Talk{} = talk, attrs) do
+    as_co_host(actor, fn ->
+      talk |> Talk.co_host_changeset(attrs) |> Repo.update()
+    end)
+  end
+
+  @spec delete_talk(Scope.t(), Talk.t()) :: {:ok, Talk.t()} | {:error, :not_co_host}
+  def delete_talk(%Scope{} = actor, %Talk{} = talk) do
+    as_co_host(actor, fn -> Repo.delete(talk) end)
   end
 
   # SQLite reports foreign key failures without a constraint name, so assoc_constraint cannot match.

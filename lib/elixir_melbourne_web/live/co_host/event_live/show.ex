@@ -2,6 +2,8 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Show do
   use ElixirMelbourneWeb, :live_view
 
   alias ElixirMelbourne.Events
+  alias ElixirMelbourne.Events.Speaker
+  alias ElixirMelbourne.Events.Talk
   alias ElixirMelbourneWeb.EventTime
   alias ElixirMelbourneWeb.MemberAuth
 
@@ -12,7 +14,8 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Show do
     {:ok,
      socket
      |> assign(:page_title, event.title)
-     |> assign(:event, event)}
+     |> assign(:event, event)
+     |> stream(:talks, Events.list_talks_for_event(event))}
   end
 
   @impl true
@@ -28,6 +31,19 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Show do
          socket
          |> assign(:event, Events.get_event!(scope, event.id))
          |> put_flash(:info, "This Event is already Published.")}
+
+      {:error, :not_co_host} ->
+        {:noreply, MemberAuth.refuse_not_co_host(socket)}
+    end
+  end
+
+  def handle_event("delete_talk", %{"id" => id}, socket) do
+    %{current_scope: scope, event: %{id: event_id}} = socket.assigns
+    %Talk{event_id: ^event_id} = talk = Events.get_talk!(scope, id)
+
+    case Events.delete_talk(scope, talk) do
+      {:ok, talk} ->
+        {:noreply, stream_delete(socket, :talks, talk)}
 
       {:error, :not_co_host} ->
         {:noreply, MemberAuth.refuse_not_co_host(socket)}
@@ -96,6 +112,59 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Show do
             Edit
           </.link>
         </div>
+      </section>
+      <section id="talks-section" class="mt-10 flex max-w-2xl flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <h2 class="text-3xl">Talks</h2>
+          <.button
+            id="add-talk"
+            variant="primary"
+            navigate={~p"/co-host/events/#{@event.id}/talks/new"}
+          >
+            <.icon name="hero-plus" /> Add Talk
+          </.button>
+        </div>
+        <ul id="talks" phx-update="stream" class="flex flex-col gap-3">
+          <li id="talks-empty" class="hidden text-muted only:block">No Talks yet.</li>
+          <li
+            :for={{id, talk} <- @streams.talks}
+            id={id}
+            class="card card-border border-base-300 bg-white"
+          >
+            <div class="card-body gap-3 p-5">
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 id={"talk-title-#{talk.id}"} class="card-title text-lg break-words">
+                  {talk.title}
+                </h3>
+                <span id={"talk-length-#{talk.id}"} class="badge">
+                  {Phoenix.Naming.humanize(talk.length)}
+                </span>
+              </div>
+              <p id={"talk-speakers-#{talk.id}"} class="text-muted">
+                {Enum.map_join(talk.speakers, ", ", &Speaker.display_name/1)}
+              </p>
+              <div class="flex flex-wrap gap-3">
+                <.link
+                  id={"edit-talk-#{talk.id}"}
+                  navigate={~p"/co-host/talks/#{talk.id}/edit"}
+                  class="btn btn-outline btn-sm"
+                >
+                  Edit
+                </.link>
+                <button
+                  id={"remove-talk-#{talk.id}"}
+                  type="button"
+                  phx-click="delete_talk"
+                  phx-value-id={talk.id}
+                  data-confirm={"Remove #{talk.title}?"}
+                  class="btn btn-outline btn-sm"
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          </li>
+        </ul>
       </section>
     </Layouts.app>
     """
