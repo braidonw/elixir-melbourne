@@ -32,12 +32,12 @@ defmodule ElixirMelbourneWeb.JoinLive do
           id="join-qr"
           role="img"
           aria-label={"QR code for #{@home_url}"}
-          class="card aspect-square w-[min(100%,max(16rem,calc(100vh-28rem)))] bg-white p-4 shadow-sm sm:p-6"
+          class="card aspect-square w-[min(100%,max(16rem,calc(100vh-28rem)))] bg-white p-[8%] shadow-sm"
         >
           {Phoenix.HTML.raw(@qr_svg)}
         </div>
         <p id="join-url" class="font-mono text-lg break-all sm:text-2xl">{@home_url}</p>
-        <p class="text-lg">Sign in with GitHub and RSVP to the next Event.</p>
+        <p class="text-lg">Sign in with GitHub and RSVP to the Next Event.</p>
       </section>
     </Layouts.app>
     """
