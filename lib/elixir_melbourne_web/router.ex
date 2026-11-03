@@ -56,6 +56,14 @@ defmodule ElixirMelbourneWeb.Router do
     get "/calendar", PlaceholderController, :show
   end
 
+  scope "/", ElixirMelbourneWeb do
+    pipe_through [:browser, :require_authenticated_member]
+
+    live_session :member, on_mount: [{ElixirMelbourneWeb.MemberAuth, :require_authenticated}] do
+      live "/profile", ProfileLive
+    end
+  end
+
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:elixir_melbourne, :dev_routes) do
     # If you want to use the LiveDashboard in production, you should put

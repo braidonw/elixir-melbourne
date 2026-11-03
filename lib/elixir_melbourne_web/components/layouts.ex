@@ -47,13 +47,14 @@ defmodule ElixirMelbourneWeb.Layouts do
             Sign in
           </a>
           <div :if={@current_scope} class="hidden max-w-full min-w-0 items-center gap-3 md:flex">
-            <span
+            <.link
               id="current-member"
+              navigate={~p"/profile"}
               title={@current_scope.member.display_name}
               class="max-w-64 min-w-0 truncate font-medium"
             >
               {@current_scope.member.display_name}
-            </span>
+            </.link>
             <.link id="desktop-sign-out" href={~p"/sign-out"} method="delete" class="btn btn-neutral">
               Sign out
             </.link>
@@ -85,6 +86,9 @@ defmodule ElixirMelbourneWeb.Layouts do
                     {@current_scope.member.display_name}
                   </span>
                 </li>
+                <.nav_link :if={@current_scope} id="mobile-profile" href={~p"/profile"}>
+                  Profile
+                </.nav_link>
                 <.nav_link :if={@current_scope} href={~p"/sign-out"} method="delete">
                   Sign out
                 </.nav_link>
@@ -154,6 +158,7 @@ defmodule ElixirMelbourneWeb.Layouts do
     """
   end
 
+  attr :id, :string, default: nil
   attr :href, :string, required: true
   attr :method, :string, default: "get"
   slot :inner_block, required: true
@@ -162,6 +167,7 @@ defmodule ElixirMelbourneWeb.Layouts do
     ~H"""
     <li>
       <.link
+        id={@id}
         href={@href}
         method={@method}
         class="flex min-h-11 items-center font-medium focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary"
