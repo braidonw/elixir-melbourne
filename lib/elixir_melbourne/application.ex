@@ -7,6 +7,8 @@ defmodule ElixirMelbourne.Application do
 
   @impl true
   def start(_type, _args) do
+    Oban.Telemetry.attach_default_logger()
+
     children = [
       ElixirMelbourneWeb.Telemetry,
       ElixirMelbourne.Repo,

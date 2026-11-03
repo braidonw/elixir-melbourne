@@ -186,6 +186,14 @@ defmodule ElixirMelbourne.Accounts do
     Repo.exists?(from m in Member, where: m.id == ^id and m.co_host)
   end
 
+  @doc """
+  Lists every Co-host.
+  """
+  @spec list_co_hosts() :: [Member.t()]
+  def list_co_hosts do
+    Repo.all(from m in Member, where: m.co_host, order_by: m.id)
+  end
+
   defp list_session_tokens(%Member{id: id}) do
     Repo.all(
       from t in MemberToken,
