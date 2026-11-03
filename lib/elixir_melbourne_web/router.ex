@@ -28,6 +28,13 @@ defmodule ElixirMelbourneWeb.Router do
         {ElixirMelbourneWeb.MemberAuth, :require_authenticated},
         {ElixirMelbourneWeb.MemberAuth, :require_co_host}
       ] do
+      live "/co-host/events", CoHost.EventLive.Index
+      live "/co-host/events/new", CoHost.EventLive.Form, :new
+      live "/co-host/events/:id", CoHost.EventLive.Show
+      live "/co-host/events/:id/edit", CoHost.EventLive.Form, :edit
+      live "/co-host/venues", CoHost.VenueLive.Index
+      live "/co-host/venues/new", CoHost.VenueLive.Form, :new
+      live "/co-host/venues/:id/edit", CoHost.VenueLive.Form, :edit
       live "/co-host/members", CoHost.MemberIndexLive
       live "/co-host/members/:id", CoHost.MemberShowLive
     end

@@ -114,7 +114,7 @@ defmodule ElixirMelbourne.Accounts do
   @spec grant_co_host(Scope.t(), Member.t()) :: {:ok, Member.t()} | {:error, :not_co_host}
   def grant_co_host(%Scope{} = actor, %Member{} = member) do
     Repo.transact(fn ->
-      if co_host_in_database?(actor) do
+      if co_host?(actor) do
         {:ok, set_co_host!(member, true)}
       else
         {:error, :not_co_host}
@@ -132,7 +132,7 @@ defmodule ElixirMelbourne.Accounts do
           {:ok, {Member.t(), [binary()]}} | {:error, :not_co_host}
   def revoke_co_host(%Scope{} = actor, %Member{} = member) do
     Repo.transact(fn ->
-      if co_host_in_database?(actor) do
+      if co_host?(actor) do
         member = set_co_host!(member, false)
         {:ok, {member, list_session_tokens(member)}}
       else
@@ -160,7 +160,11 @@ defmodule ElixirMelbourne.Accounts do
     |> Repo.update!()
   end
 
-  defp co_host_in_database?(%Scope{member: %Member{id: id}}) do
+  @doc """
+  Whether the scope's Member is a Co-host, checked against the database.
+  """
+  @spec co_host?(Scope.t()) :: boolean()
+  def co_host?(%Scope{member: %Member{id: id}}) do
     Repo.exists?(from m in Member, where: m.id == ^id and m.co_host)
   end
 

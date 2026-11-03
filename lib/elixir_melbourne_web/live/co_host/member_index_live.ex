@@ -15,6 +15,7 @@ defmodule ElixirMelbourneWeb.CoHost.MemberIndexLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
+      <Layouts.co_host_nav active={:members} />
       <section class="flex flex-col gap-6">
         <h1 class="text-4xl sm:text-5xl">Members</h1>
         <div class="overflow-x-auto">
