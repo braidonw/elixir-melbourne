@@ -34,6 +34,8 @@ defmodule ElixirMelbourneWeb.Router do
       live "/co-host/events/new", CoHost.EventLive.Form, :new
       live "/co-host/events/:id", CoHost.EventLive.Show
       live "/co-host/events/:id/edit", CoHost.EventLive.Form, :edit
+      live "/co-host/events/:event_id/talks/new", CoHost.TalkLive.Form, :new
+      live "/co-host/talks/:id/edit", CoHost.TalkLive.Form, :edit
       live "/co-host/venues", CoHost.VenueLive.Index
       live "/co-host/venues/new", CoHost.VenueLive.Form, :new
       live "/co-host/venues/:id/edit", CoHost.VenueLive.Form, :edit
