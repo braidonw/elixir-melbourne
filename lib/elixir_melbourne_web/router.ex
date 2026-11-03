@@ -23,6 +23,7 @@ defmodule ElixirMelbourneWeb.Router do
       live "/talks", TalkLive.Index
       live "/talks/:id", TalkLive.Show
       live "/code-of-conduct", CodeOfConductLive
+      live "/join", JoinLive
       live "/sign-in", SignInLive
       live "/sign-up/github", GitHubSignUpLive
     end
