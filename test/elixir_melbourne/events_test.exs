@@ -377,4 +377,83 @@ defmodule ElixirMelbourne.EventsTest do
       assert_raise Ecto.NoResultsError, fn -> Events.get_event!(co_host, 999_999) end
     end
   end
+
+  describe "public lists" do
+    @now ~U[2026-11-10 00:00:00Z]
+
+    defp published(starts_at, ends_at, attrs \\ %{}) do
+      event_fixture(
+        Map.merge(%{state: :published, starts_at: starts_at, ends_at: ends_at}, attrs)
+      )
+    end
+
+    test "list_upcoming_events/1 returns Published Events that have not ended, earliest first" do
+      later = published(~U[2026-12-16 07:00:00Z], ~U[2026-12-16 10:00:00Z])
+      sooner = published(~U[2026-11-18 07:00:00Z], ~U[2026-11-18 10:00:00Z])
+      published(~U[2026-10-01 07:00:00Z], ~U[2026-10-01 10:00:00Z])
+      event_fixture(%{starts_at: ~U[2026-11-12 07:00:00Z], ends_at: ~U[2026-11-12 10:00:00Z]})
+
+      assert [first, second] = Events.list_upcoming_events(@now)
+      assert first.id == sooner.id
+      assert second.id == later.id
+      assert %Venue{} = first.venue
+    end
+
+    test "list_past_events/1 returns Published Events that have ended, newest first" do
+      older = published(~U[2026-09-01 07:00:00Z], ~U[2026-09-01 10:00:00Z])
+      newer = published(~U[2026-10-01 07:00:00Z], ~U[2026-10-01 10:00:00Z])
+      published(~U[2026-11-18 07:00:00Z], ~U[2026-11-18 10:00:00Z])
+
+      assert [first, second] = Events.list_past_events(@now)
+      assert first.id == newer.id
+      assert second.id == older.id
+      assert %Venue{} = first.venue
+    end
+
+    test "an Event that ends exactly now is Past, and one that ends a second later is Upcoming" do
+      ended = published(~U[2026-11-09 21:00:00Z], @now)
+      running = published(~U[2026-11-09 21:00:00Z], ~U[2026-11-10 00:00:01Z])
+
+      assert [%Event{id: ended_id}] = Events.list_past_events(@now)
+      assert ended_id == ended.id
+      assert [%Event{id: running_id}] = Events.list_upcoming_events(@now)
+      assert running_id == running.id
+    end
+
+    test "an Event that has started but not ended is still Upcoming" do
+      running = published(~U[2026-11-09 23:00:00Z], ~U[2026-11-10 02:00:00Z])
+
+      assert [%Event{id: id}] = Events.list_upcoming_events(@now)
+      assert id == running.id
+      assert Events.list_past_events(@now) == []
+    end
+
+    test "Drafts are in no list" do
+      event_fixture(%{starts_at: ~U[2026-11-18 07:00:00Z], ends_at: ~U[2026-11-18 10:00:00Z]})
+      event_fixture(%{starts_at: ~U[2026-09-01 07:00:00Z], ends_at: ~U[2026-09-01 10:00:00Z]})
+
+      assert Events.list_upcoming_events(@now) == []
+      assert Events.list_past_events(@now) == []
+    end
+
+    test "Events with the same start are ordered by id in both lists" do
+      first = published(~U[2026-11-18 07:00:00Z], ~U[2026-11-18 10:00:00Z])
+      second = published(~U[2026-11-18 07:00:00Z], ~U[2026-11-18 10:00:00Z])
+      older_first = published(~U[2026-09-01 07:00:00Z], ~U[2026-09-01 10:00:00Z])
+      older_second = published(~U[2026-09-01 07:00:00Z], ~U[2026-09-01 10:00:00Z])
+
+      assert Enum.map(Events.list_upcoming_events(@now), & &1.id) == [first.id, second.id]
+      assert Enum.map(Events.list_past_events(@now), & &1.id) == [older_second.id, older_first.id]
+    end
+
+    test "the defaults use the current time" do
+      past = published(~U[2020-01-01 07:00:00Z], ~U[2020-01-01 10:00:00Z])
+      upcoming = published(~U[2999-01-01 07:00:00Z], ~U[2999-01-01 10:00:00Z])
+
+      assert [%Event{id: past_id}] = Events.list_past_events()
+      assert past_id == past.id
+      assert [%Event{id: upcoming_id}] = Events.list_upcoming_events()
+      assert upcoming_id == upcoming.id
+    end
+  end
 end

@@ -18,6 +18,8 @@ defmodule ElixirMelbourneWeb.Router do
 
     live_session :default, on_mount: [{ElixirMelbourneWeb.MemberAuth, :mount_current_scope}] do
       live "/", HomeLive
+      live "/events", EventLive.Index
+      live "/events/:id", EventLive.Show
       live "/code-of-conduct", CodeOfConductLive
       live "/sign-in", SignInLive
       live "/sign-up/github", GitHubSignUpLive
@@ -44,7 +46,6 @@ defmodule ElixirMelbourneWeb.Router do
     post "/sign-up/github", GitHubAuthController, :create
     delete "/sign-out", MemberSessionController, :delete
 
-    get "/events", PlaceholderController, :show
     get "/talks", PlaceholderController, :show
     get "/members", PlaceholderController, :show
     get "/propose", PlaceholderController, :show

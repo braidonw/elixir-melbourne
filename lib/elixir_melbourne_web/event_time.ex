@@ -28,6 +28,18 @@ defmodule ElixirMelbourneWeb.EventTime do
   @spec moment(DateTime.t()) :: String.t()
   def moment(datetime), do: datetime |> MelbourneTime.to_local() |> date_time()
 
+  @doc """
+  Formats the three-letter month of a moment, for example `Nov`.
+  """
+  @spec month(DateTime.t()) :: String.t()
+  def month(datetime), do: datetime |> MelbourneTime.to_local() |> Calendar.strftime("%b")
+
+  @doc """
+  Returns the day of the month of a moment in Melbourne time.
+  """
+  @spec day(DateTime.t()) :: pos_integer()
+  def day(datetime), do: MelbourneTime.to_local(datetime).day
+
   defp date_time(local), do: Calendar.strftime(local, "%A %-d %B %Y, %-I:%M%P")
   defp time(local), do: Calendar.strftime(local, "%-I:%M%P")
 end
