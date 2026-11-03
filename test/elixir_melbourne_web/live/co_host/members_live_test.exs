@@ -54,7 +54,8 @@ defmodule ElixirMelbourneWeb.CoHost.MembersLiveTest do
 
       assert has_element?(view, "#members td", plain.email)
       assert has_element?(view, "#members td", co_host.email)
-      assert view |> element("#members .badge") |> render() =~ "Co-host"
+      assert has_element?(view, "#co-host-badge-#{co_host.id}", "Co-host")
+      refute has_element?(view, "#co-host-badge-#{plain.id}")
     end
   end
 
@@ -105,15 +106,19 @@ defmodule ElixirMelbourneWeb.CoHost.MembersLiveTest do
       assert_receive %Phoenix.Socket.Broadcast{event: "disconnect", topic: ^topic}
     end
 
-    test "self-revoke navigates home with a notice", %{conn: conn, co_host: co_host} do
-      {:ok, view, _html} = live(conn, ~p"/co-host/members/#{co_host.id}")
+    test "self-revoke clears the flag and disconnects the actor's sessions", %{
+      conn: conn,
+      co_host: co_host
+    } do
+      token = Plug.Conn.get_session(conn, :member_token)
+      topic = "members_sessions:#{Base.url_encode64(token)}"
+      ElixirMelbourneWeb.Endpoint.subscribe(topic)
 
+      {:ok, view, _html} = live(conn, ~p"/co-host/members/#{co_host.id}")
       view |> element("#revoke-co-host") |> render_click()
 
-      {path, flash} = assert_redirect(view)
-      assert path == "/"
-      assert flash["info"] == "You are no longer a Co-host."
       refute Repo.get!(Member, co_host.id).co_host
+      assert_receive %Phoenix.Socket.Broadcast{event: "disconnect", topic: ^topic}
     end
 
     test "a revoked Co-host with a stale page is refused", %{conn: conn, co_host: co_host} do
@@ -129,6 +134,21 @@ defmodule ElixirMelbourneWeb.CoHost.MembersLiveTest do
       assert path == "/"
       assert flash["error"] == "Only Co-hosts can open that page."
       refute Repo.get!(Member, target.id).co_host
+    end
+
+    test "a revoked Co-host with a stale revoke page is refused", %{conn: conn, co_host: co_host} do
+      target = member_fixture(%{co_host: true})
+      {:ok, view, _html} = live(conn, ~p"/co-host/members/#{target.id}")
+
+      other = member_fixture(%{co_host: true})
+      assert {:ok, _} = Accounts.revoke_co_host(Scope.for_member(other), co_host)
+
+      view |> element("#revoke-co-host") |> render_click()
+
+      {path, flash} = assert_redirect(view)
+      assert path == "/"
+      assert flash["error"] == "Only Co-hosts can open that page."
+      assert Repo.get!(Member, target.id).co_host
     end
 
     test "a revoked Co-host can no longer open the pages", %{conn: conn, co_host: co_host} do

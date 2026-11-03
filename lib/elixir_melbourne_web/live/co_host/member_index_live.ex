@@ -26,6 +26,7 @@ defmodule ElixirMelbourneWeb.CoHost.MemberIndexLive do
                 </.link>
                 <span
                   :if={member.co_host}
+                  id={"co-host-badge-#{member.id}"}
                   class="badge border-0 bg-accent-light font-semibold whitespace-nowrap"
                 >
                   Co-host

@@ -31,20 +31,10 @@ defmodule ElixirMelbourneWeb.CoHost.MemberShowLive do
     case Accounts.revoke_co_host(scope, member) do
       {:ok, {member, tokens}} ->
         MemberAuth.disconnect_sessions(tokens)
-        {:noreply, after_revoke(socket, member)}
+        {:noreply, assign(socket, :member, member)}
 
       {:error, :not_co_host} ->
         {:noreply, refuse(socket)}
-    end
-  end
-
-  defp after_revoke(socket, member) do
-    if member.id == socket.assigns.current_scope.member.id do
-      socket
-      |> put_flash(:info, "You are no longer a Co-host.")
-      |> push_navigate(to: ~p"/")
-    else
-      assign(socket, :member, member)
     end
   end
 
