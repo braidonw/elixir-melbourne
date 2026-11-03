@@ -25,32 +25,36 @@ defmodule ElixirMelbourneWeb.Layouts do
   def app(assigns) do
     ~H"""
     <div class="flex min-h-screen flex-col">
-      <header class="border-b border-base-300">
-        <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-3 px-6 py-4">
+      <div class="border-b border-base-300">
+        <header class="navbar mx-auto max-w-6xl flex-wrap gap-x-8 gap-y-3 px-6 py-4">
           <a href={~p"/"} class="flex items-center gap-2.5 text-base-content">
             <.logo_mark />
             <span class="font-heading text-xl font-extrabold tracking-tight">Elixir Melbourne</span>
           </a>
-          <nav aria-label="Main" class="flex w-full flex-wrap gap-x-6 gap-y-1 sm:w-auto sm:flex-1">
-            <.nav_link href={~p"/events"}>Events</.nav_link>
-            <.nav_link href={~p"/talks"}>Talks</.nav_link>
-            <.nav_link href={~p"/members"}>Members</.nav_link>
-            <.nav_link href={~p"/propose"}>Propose a talk</.nav_link>
+          <nav aria-label="Main" class="w-full sm:w-auto sm:flex-1">
+            <ul class="menu menu-horizontal -ms-3 p-0 text-base">
+              <.nav_link href={~p"/events"}>Events</.nav_link>
+              <.nav_link href={~p"/talks"}>Talks</.nav_link>
+              <.nav_link href={~p"/members"}>Members</.nav_link>
+              <.nav_link href={~p"/propose"}>Propose a talk</.nav_link>
+            </ul>
           </nav>
           <a href={~p"/sign-in"} class="btn btn-neutral">Sign in</a>
-        </div>
-      </header>
+        </header>
+      </div>
 
       <main class="mx-auto w-full max-w-6xl flex-1 px-6 py-12">
         {render_slot(@inner_block)}
       </main>
 
-      <footer class="border-t border-base-300">
-        <div class="mx-auto flex max-w-6xl flex-wrap gap-x-6 gap-y-1 px-6 py-6 text-sm">
-          <.nav_link href={~p"/code-of-conduct"}>Code of conduct</.nav_link>
-          <.nav_link href={~p"/calendar"}>Calendar feed</.nav_link>
-        </div>
-      </footer>
+      <div class="border-t border-base-300">
+        <footer class="footer mx-auto max-w-6xl px-6 py-6">
+          <nav aria-label="Footer" class="flex flex-wrap gap-x-6">
+            <.footer_link href={~p"/code-of-conduct"}>Code of conduct</.footer_link>
+            <.footer_link href={~p"/calendar"}>Calendar feed</.footer_link>
+          </nav>
+        </footer>
+      </div>
     </div>
 
     <.flash_group flash={@flash} />
@@ -62,7 +66,23 @@ defmodule ElixirMelbourneWeb.Layouts do
 
   defp nav_link(assigns) do
     ~H"""
-    <a href={@href} class="inline-flex min-h-11 items-center font-medium">
+    <li>
+      <a
+        href={@href}
+        class="flex min-h-11 items-center font-medium focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary"
+      >
+        {render_slot(@inner_block)}
+      </a>
+    </li>
+    """
+  end
+
+  attr :href, :string, required: true
+  slot :inner_block, required: true
+
+  defp footer_link(assigns) do
+    ~H"""
+    <a href={@href} class="link link-hover inline-flex min-h-11 items-center font-medium">
       {render_slot(@inner_block)}
     </a>
     """

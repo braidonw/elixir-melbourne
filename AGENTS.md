@@ -2,7 +2,7 @@ This is a web application written using the Phoenix web framework.
 
 ## Project guidelines
 
-- Accepted exceptions to the rules below, decided in the v1 spec (#12): the site uses daisyUI with one custom theme (Direction A) for its base styles, and the root layout links Google Fonts for Bricolage Grotesque and Figtree.
+- Accepted exceptions to the rules below, decided in the v1 spec (#12): the root layout links Google Fonts for Bricolage Grotesque and Figtree.
 
 - Use `mix precommit` alias when you are done with all changes and fix any pending issues
 - Use the already included and available `:req` (`Req`) library for HTTP requests, **avoid** `:httpoison`, `:tesla`, and `:httpc`. Req is included by default and is the preferred HTTP client for Phoenix apps
@@ -22,7 +22,7 @@ custom classes must fully style the input
 
 ### JS and CSS guidelines
 
-- **Use Tailwind CSS classes and custom CSS rules** to create polished, responsive, and visually stunning interfaces.
+- **Use daisyUI components and Tailwind CSS classes** to create polished, responsive, and visually stunning interfaces.
 - Tailwindcss v4 **no longer needs a tailwind.config.js** and uses a new import syntax in `app.css`:
 
       @import "tailwindcss" source(none);
@@ -32,7 +32,7 @@ custom classes must fully style the input
 
 - **Always use and maintain this import syntax** in the app.css file for projects generated with `phx.new`
 - **Never** use `@apply` when writing raw css
-- **Always** manually write your own tailwind-based components instead of using daisyUI for a unique, world-class design
+- **Always** build UI from daisyUI components (navbar, menu, card, badge, footer, btn and so on), styled by the custom theme in app.css. Use Tailwind utilities for layout, spacing and small adjustments with theme colours and type, and never hand-build a component daisyUI already provides
 - Out of the box **only the app.js and app.css bundles are supported**
   - You cannot reference an external vendor'd script `src` or link `href` in the layouts
   - You must import the vendor deps into app.js and app.css to use them
