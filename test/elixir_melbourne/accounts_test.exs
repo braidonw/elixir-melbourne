@@ -6,6 +6,7 @@ defmodule ElixirMelbourne.AccountsTest do
   alias ElixirMelbourne.Accounts
   alias ElixirMelbourne.Accounts.Member
   alias ElixirMelbourne.Accounts.MemberToken
+  alias ElixirMelbourne.Accounts.Scope
   alias ElixirMelbourne.Repo
 
   defp identity(attrs \\ %{}) do
@@ -286,6 +287,107 @@ defmodule ElixirMelbourne.AccountsTest do
 
       assert Accounts.delete_member_session_token(token) == :ok
       refute Accounts.get_member_by_session_token(token)
+    end
+  end
+
+  describe "list_members/0 and get_member!/1" do
+    test "lists Members by display name ignoring case" do
+      member_fixture(%{display_name: "bob"})
+      member_fixture(%{display_name: "Carol"})
+      member_fixture(%{display_name: "Alice"})
+
+      assert Enum.map(Accounts.list_members(), & &1.display_name) == ["Alice", "bob", "Carol"]
+    end
+
+    test "gets a Member by id and raises for an unknown id" do
+      member = member_fixture()
+
+      assert Accounts.get_member!(member.id).id == member.id
+      assert_raise Ecto.NoResultsError, fn -> Accounts.get_member!(member.id + 1) end
+    end
+  end
+
+  describe "grant_co_host/2" do
+    test "a Co-host grants the flag to a Member" do
+      actor = Scope.for_member(member_fixture(%{co_host: true}))
+      member = member_fixture()
+
+      assert {:ok, granted} = Accounts.grant_co_host(actor, member)
+      assert granted.co_host
+      assert Repo.get!(Member, member.id).co_host
+    end
+
+    test "a non-Co-host gets an error and nothing changes" do
+      actor = Scope.for_member(member_fixture())
+      member = member_fixture()
+
+      assert Accounts.grant_co_host(actor, member) == {:error, :not_co_host}
+      refute Repo.get!(Member, member.id).co_host
+    end
+
+    test "refuses a stale Scope whose Member is no longer a Co-host in the database" do
+      actor_member = member_fixture(%{co_host: true})
+      actor = Scope.for_member(actor_member)
+      actor_member |> Ecto.Changeset.change(co_host: false) |> Repo.update!()
+      member = member_fixture()
+
+      assert Accounts.grant_co_host(actor, member) == {:error, :not_co_host}
+      refute Repo.get!(Member, member.id).co_host
+    end
+  end
+
+  describe "revoke_co_host/2" do
+    test "a Co-host revokes another Co-host and gets their session tokens" do
+      actor = Scope.for_member(member_fixture(%{co_host: true}))
+      target = member_fixture(%{co_host: true})
+      current_token = Accounts.generate_member_session_token(target)
+      old_token = Accounts.generate_member_session_token(target)
+      offset_member_token(old_token, -10, :day)
+
+      assert {:ok, {revoked, tokens}} = Accounts.revoke_co_host(actor, target)
+      refute revoked.co_host
+      refute Repo.get!(Member, target.id).co_host
+      assert Enum.sort(tokens) == Enum.sort([current_token, old_token])
+      assert Accounts.get_member_by_session_token(current_token)
+    end
+
+    test "does not return another Member's session tokens" do
+      actor = Scope.for_member(member_fixture(%{co_host: true}))
+      target = member_fixture(%{co_host: true})
+      Accounts.generate_member_session_token(member_fixture())
+
+      assert {:ok, {_revoked, []}} = Accounts.revoke_co_host(actor, target)
+    end
+
+    test "a Co-host revokes their own flag" do
+      member = member_fixture(%{co_host: true})
+
+      assert {:ok, {revoked, _tokens}} = Accounts.revoke_co_host(Scope.for_member(member), member)
+      refute revoked.co_host
+      refute Repo.get!(Member, member.id).co_host
+    end
+
+    test "a non-Co-host gets an error and nothing changes" do
+      actor = Scope.for_member(member_fixture())
+      target = member_fixture(%{co_host: true})
+
+      assert Accounts.revoke_co_host(actor, target) == {:error, :not_co_host}
+      assert Repo.get!(Member, target.id).co_host
+    end
+  end
+
+  describe "grant_co_host_by_email!/1" do
+    test "sets the flag, matching the email regardless of case" do
+      member = member_fixture(%{email: "First.Host@Example.com"})
+
+      assert %Member{co_host: true} = Accounts.grant_co_host_by_email!("first.host@example.com")
+      assert Repo.get!(Member, member.id).co_host
+    end
+
+    test "raises for an unknown email" do
+      assert_raise Ecto.NoResultsError, fn ->
+        Accounts.grant_co_host_by_email!("nobody@example.com")
+      end
     end
   end
 end

@@ -9,6 +9,7 @@ defmodule ElixirMelbourne.Accounts.Member do
     field :github_url, :string
     field :announcements, :boolean, default: true
     field :reminders, :boolean, default: true
+    field :co_host, :boolean, default: false
 
     timestamps(type: :utc_datetime)
   end

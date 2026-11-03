@@ -23,6 +23,15 @@ defmodule ElixirMelbourneWeb.Router do
       live "/sign-up/github", GitHubSignUpLive
     end
 
+    live_session :co_host,
+      on_mount: [
+        {ElixirMelbourneWeb.MemberAuth, :require_authenticated},
+        {ElixirMelbourneWeb.MemberAuth, :require_co_host}
+      ] do
+      live "/co-host/members", CoHost.MemberIndexLive
+      live "/co-host/members/:id", CoHost.MemberShowLive
+    end
+
     get "/auth/github", GitHubAuthController, :request
     get "/auth/github/callback", GitHubAuthController, :callback
     post "/sign-up/github", GitHubAuthController, :create

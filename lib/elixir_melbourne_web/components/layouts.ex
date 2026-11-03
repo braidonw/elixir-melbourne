@@ -5,6 +5,8 @@ defmodule ElixirMelbourneWeb.Layouts do
   """
   use ElixirMelbourneWeb, :html
 
+  alias ElixirMelbourne.Accounts.Scope
+
   # Embed all files in layouts/* within this module.
   # The default root.html.heex file contains the HTML
   # skeleton of your application, namely HTML headers
@@ -37,6 +39,9 @@ defmodule ElixirMelbourneWeb.Layouts do
               <.nav_link href={~p"/talks"}>Talks</.nav_link>
               <.nav_link href={~p"/members"}>Members</.nav_link>
               <.nav_link href={~p"/propose"}>Propose a talk</.nav_link>
+              <.nav_link :if={Scope.co_host?(@current_scope)} href={~p"/co-host/members"}>
+                Co-host
+              </.nav_link>
             </ul>
           </nav>
           <a :if={!@current_scope} href={~p"/sign-in"} class="btn btn-neutral">Sign in</a>
