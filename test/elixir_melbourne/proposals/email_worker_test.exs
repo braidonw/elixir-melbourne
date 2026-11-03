@@ -74,6 +74,17 @@ defmodule ElixirMelbourne.Proposals.EmailWorkerTest do
     assert_no_email_sent()
   end
 
+  test "cancels a submitted email once the Proposal is no longer Submitted", ctx do
+    for state <- [:accepted, :declined, :withdrawn] do
+      proposal = proposal_fixture(ctx.author, %{state: state})
+
+      assert {:cancel, :not_submitted} =
+               perform_job(EmailWorker, args("submitted", proposal, ctx.co_host))
+    end
+
+    assert_no_email_sent()
+  end
+
   test "cancels an accepted email once the Proposal is no longer Accepted", ctx do
     for state <- [:submitted, :declined, :withdrawn] do
       proposal = proposal_fixture(ctx.author, %{state: state})

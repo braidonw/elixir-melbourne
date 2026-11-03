@@ -40,7 +40,7 @@ defmodule ElixirMelbourneWeb.CoHost.ProposalsLiveTest do
     setup %{conn: conn} do
       co_host = member_fixture(%{co_host: true})
       author = member_fixture(%{display_name: "Ada Lovelace"})
-      %{conn: log_in_member(conn, co_host), author: author}
+      %{conn: log_in_member(conn, co_host), co_host: co_host, author: author}
     end
 
     test "lists every Proposal newest first with author, length and state", ctx do
@@ -80,6 +80,12 @@ defmodule ElixirMelbourneWeb.CoHost.ProposalsLiveTest do
       assert has_element?(view, "#proposal-abstract", "A long tour.")
       assert has_element?(view, "#proposal-author", "Ada Lovelace")
       assert has_element?(view, "#proposal-author", author.email)
+    end
+
+    test "gives a Co-host no Co-host page for their own Proposal", %{conn: conn, co_host: co_host} do
+      own = proposal_fixture(co_host)
+
+      assert_raise Ecto.NoResultsError, fn -> live(conn, ~p"/co-host/proposals/#{own.id}") end
     end
 
     test "adds notes", %{conn: conn, author: author} do

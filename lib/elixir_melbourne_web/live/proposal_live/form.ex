@@ -23,12 +23,18 @@ defmodule ElixirMelbourneWeb.ProposalLive.Form do
   end
 
   defp apply_action(socket, :edit, %{"id" => id}) do
-    proposal = Proposals.get_my_proposal!(socket.assigns.current_scope, id)
+    case Proposals.get_my_proposal!(socket.assigns.current_scope, id) do
+      %Proposal{state: :submitted} = proposal ->
+        socket
+        |> assign(:page_title, "Edit Proposal")
+        |> assign(:proposal, proposal)
+        |> assign(:form, to_form(Proposals.change_proposal(proposal)))
 
-    socket
-    |> assign(:page_title, "Edit Proposal")
-    |> assign(:proposal, proposal)
-    |> assign(:form, to_form(Proposals.change_proposal(proposal)))
+      %Proposal{state: state} when state in [:accepted, :declined, :withdrawn] ->
+        socket
+        |> put_flash(:error, "Only Submitted Proposals can be edited.")
+        |> push_navigate(to: ~p"/proposals")
+    end
   end
 
   @impl true

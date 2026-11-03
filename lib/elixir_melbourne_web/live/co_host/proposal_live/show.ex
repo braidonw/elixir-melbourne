@@ -41,6 +41,9 @@ defmodule ElixirMelbourneWeb.CoHost.ProposalLive.Show do
 
       {:error, :not_co_host} ->
         {:noreply, MemberAuth.refuse_not_co_host(socket)}
+
+      {:error, :own_proposal} ->
+        {:noreply, refuse_own_proposal(socket)}
     end
   end
 
@@ -63,6 +66,13 @@ defmodule ElixirMelbourneWeb.CoHost.ProposalLive.Show do
   end
 
   defp transition(socket, {:error, :not_co_host}), do: MemberAuth.refuse_not_co_host(socket)
+  defp transition(socket, {:error, :own_proposal}), do: refuse_own_proposal(socket)
+
+  defp refuse_own_proposal(socket) do
+    socket
+    |> put_flash(:error, "You cannot review your own Proposal.")
+    |> push_navigate(to: ~p"/co-host/proposals")
+  end
 
   @impl true
   def render(assigns) do

@@ -188,6 +188,19 @@ defmodule ElixirMelbourneWeb.ProposalsLiveTest do
       assert Repo.reload!(proposal).title == "Old title"
     end
 
+    test "sends the author away from the edit page of a Proposal that is not Submitted", ctx do
+      %{conn: conn, member: member} = ctx
+
+      for state <- [:accepted, :declined, :withdrawn] do
+        proposal = proposal_fixture(member, %{state: state})
+
+        assert {:error, {:live_redirect, %{to: "/proposals", flash: flash}}} =
+                 live(conn, ~p"/proposals/#{proposal.id}/edit")
+
+        assert flash["error"] == "Only Submitted Proposals can be edited."
+      end
+    end
+
     test "gives another Member and a Co-host who is not the author no edit page", ctx do
       %{conn: conn} = ctx
       proposal = proposal_fixture(member_fixture())

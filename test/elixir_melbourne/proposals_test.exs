@@ -293,6 +293,23 @@ defmodule ElixirMelbourne.ProposalsTest do
     end
   end
 
+  describe "a Co-host's own Proposal" do
+    test "cannot be accepted, declined or given notes by its author", ctx do
+      own = proposal_fixture(ctx.co_host)
+
+      assert {:error, :own_proposal} = Proposals.accept_proposal(ctx.co_host_scope, own)
+      assert {:error, :own_proposal} = Proposals.decline_proposal(ctx.co_host_scope, own)
+
+      assert {:error, :own_proposal} =
+               Proposals.update_notes(ctx.co_host_scope, own, %{"notes" => "x"})
+
+      stored = Repo.reload!(own)
+      assert stored.state == :submitted
+      assert stored.notes == nil
+      refute_enqueued(worker: EmailWorker)
+    end
+  end
+
   describe "reads" do
     test "list_my_proposals/1 lists only the Member's own, newest first", ctx do
       first = proposal_fixture(ctx.author)
@@ -316,15 +333,30 @@ defmodule ElixirMelbourne.ProposalsTest do
       end
     end
 
-    test "list_proposals/1 and get_proposal!/2 give a Co-host every Proposal with its author",
+    test "list_proposals/1 and get_proposal!/2 give a Co-host others' Proposals with the author",
          ctx do
-      mine = proposal_fixture(ctx.author)
-      theirs = proposal_fixture(ctx.co_host)
+      first = proposal_fixture(ctx.author)
+      second = proposal_fixture(ctx.author)
 
       assert Enum.map(Proposals.list_proposals(ctx.co_host_scope), & &1.id) ==
-               [theirs.id, mine.id]
+               [second.id, first.id]
 
-      assert Proposals.get_proposal!(ctx.co_host_scope, mine.id).member.id == ctx.author.id
+      assert Proposals.get_proposal!(ctx.co_host_scope, first.id).member.id == ctx.author.id
+    end
+
+    test "list_proposals/1 leaves out the Co-host's own Proposals", ctx do
+      theirs = proposal_fixture(ctx.author)
+      proposal_fixture(ctx.co_host)
+
+      assert Enum.map(Proposals.list_proposals(ctx.co_host_scope), & &1.id) == [theirs.id]
+    end
+
+    test "get_proposal!/2 raises for the Co-host's own Proposal", ctx do
+      own = proposal_fixture(ctx.co_host)
+
+      assert_raise Ecto.NoResultsError, fn ->
+        Proposals.get_proposal!(ctx.co_host_scope, own.id)
+      end
     end
 
     test "list_proposals/1 and get_proposal!/2 raise for a non-Co-host", ctx do

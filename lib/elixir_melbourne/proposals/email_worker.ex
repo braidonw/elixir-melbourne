@@ -32,12 +32,22 @@ defmodule ElixirMelbourne.Proposals.EmailWorker do
     deliver(email, proposal, recipient, job)
   end
 
-  defp deliver("submitted", proposal, %Member{co_host: true} = recipient, job) do
+  defp deliver(
+         "submitted",
+         %Proposal{state: :submitted} = proposal,
+         %Member{co_host: true} = recipient,
+         job
+       ) do
     recipient |> submitted_email(proposal) |> send_email(job)
   end
 
-  defp deliver("submitted", _proposal, %Member{co_host: false}, _job) do
+  defp deliver("submitted", %Proposal{state: :submitted}, %Member{co_host: false}, _job) do
     {:cancel, :not_co_host}
+  end
+
+  defp deliver("submitted", %Proposal{state: state}, _recipient, _job)
+       when state in [:accepted, :declined, :withdrawn] do
+    {:cancel, :not_submitted}
   end
 
   defp deliver("accepted", %Proposal{state: :accepted} = proposal, recipient, job) do
@@ -56,7 +66,7 @@ defmodule ElixirMelbourne.Proposals.EmailWorker do
   end
 
   defp submitted_email(recipient, proposal) do
-    %Proposal{member: author, title: title, abstract: abstract, length: length} = proposal
+    %Proposal{member: author, title: title, abstract: abstract, length: talk_length} = proposal
 
     recipient
     |> base_email()
@@ -64,7 +74,7 @@ defmodule ElixirMelbourne.Proposals.EmailWorker do
     |> text_body("""
     #{author.display_name} proposed a talk.
 
-    Length: #{length}
+    Length: #{talk_length}
     Title: #{title}
 
     #{abstract}
