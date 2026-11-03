@@ -5,6 +5,7 @@ defmodule ElixirMelbourneWeb.EventComponents do
 
   use ElixirMelbourneWeb, :html
 
+  alias ElixirMelbourne.Events.Speaker
   alias ElixirMelbourneWeb.EventTime
 
   @doc """
@@ -31,6 +32,68 @@ defmodule ElixirMelbourneWeb.EventComponents do
           <span class="card-title text-lg break-words">{@event.title}</span>
           <span class="text-muted">{EventTime.range(@event.starts_at, @event.ends_at)}</span>
           <span class="text-muted">{@event.venue.name}</span>
+        </span>
+      </div>
+    </.link>
+    """
+  end
+
+  @doc """
+  Renders a Talk's length as a badge.
+  """
+  attr :id, :string, required: true
+  attr :talk, :map, required: true
+
+  def length_badge(assigns) do
+    ~H"""
+    <span id={@id} class="badge badge-soft badge-primary self-start font-semibold whitespace-nowrap">
+      {length_label(@talk.length)}
+    </span>
+    """
+  end
+
+  defp length_label(:lightning), do: "Lightning, 10 min"
+  defp length_label(:full), do: "Full, 25 min"
+
+  @doc """
+  Renders Speakers as comma-separated names. A guest with a link is linked unless `linked` is false.
+  """
+  attr :id, :string, required: true
+  attr :speakers, :list, required: true
+  attr :linked, :boolean, default: true
+  attr :class, :any, default: nil
+
+  def speakers(assigns) do
+    assigns = assign(assigns, :last_index, length(assigns.speakers) - 1)
+
+    ~H"""
+    <span id={@id} class={@class} phx-no-format><span :for={{speaker, index} <- Enum.with_index(@speakers)}><a :if={@linked && speaker.link_url} href={speaker.link_url} rel="noopener noreferrer" class="font-semibold">{Speaker.display_name(speaker)}</a><span :if={!(@linked && speaker.link_url)}>{Speaker.display_name(speaker)}</span><span :if={index < @last_index}>, </span></span></span>
+    """
+  end
+
+  @doc """
+  Renders a Talk as a card linking to its page, with its Event.
+  """
+  attr :talk, :map, required: true
+
+  def talk_card(assigns) do
+    ~H"""
+    <.link
+      id={"talk-card-#{@talk.id}"}
+      navigate={~p"/talks/#{@talk.id}"}
+      class="card card-border border-base-300 bg-white text-base-content transition-shadow hover:text-base-content hover:shadow-md"
+    >
+      <div class="card-body gap-2 p-5">
+        <.length_badge id={"talk-card-length-#{@talk.id}"} talk={@talk} />
+        <span class="card-title text-lg break-words">{@talk.title}</span>
+        <.speakers
+          id={"talk-card-speakers-#{@talk.id}"}
+          speakers={@talk.speakers}
+          linked={false}
+          class="font-semibold"
+        />
+        <span class="text-sm text-muted">
+          {@talk.event.title}, {EventTime.date(@talk.event.starts_at)}
         </span>
       </div>
     </.link>
