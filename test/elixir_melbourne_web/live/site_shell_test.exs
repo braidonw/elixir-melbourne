@@ -45,8 +45,50 @@ defmodule ElixirMelbourneWeb.SiteShellTest do
       assert doc |> LazyHTML.query("header #current-member") |> LazyHTML.text() |> String.trim() ==
                member.display_name
 
-      assert doc |> LazyHTML.query(~s(header a[href="/sign-out"])) |> Enum.count() == 1
+      assert doc |> LazyHTML.query(~s(header a[href="/sign-out"])) |> Enum.count() == 2
       assert doc |> LazyHTML.query(~s(header a[href="/sign-in"])) |> Enum.count() == 0
+    end
+  end
+
+  describe "burger menu" do
+    test "holds the nav links and Sign in for a visitor", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, ~s(header details#mobile-menu > summary[aria-label="Menu"]))
+      assert has_element?(view, "#mobile-menu summary .hero-bars-3")
+
+      for path <- ["/events", "/talks", "/members", "/propose"] do
+        assert has_element?(view, ~s(#mobile-menu-panel a[href="#{path}"]))
+      end
+
+      assert has_element?(view, ~s(#mobile-menu-panel a[href="/sign-in"]), "Sign in")
+      refute has_element?(view, ~s(#mobile-menu-panel a[href="/co-host/events"]))
+      refute has_element?(view, ~s(#mobile-menu-panel a[href="/sign-out"]))
+    end
+
+    test "holds the display name and Sign out for a signed-in Member", %{conn: conn} do
+      member = ElixirMelbourne.AccountsFixtures.member_fixture()
+      {:ok, view, _html} = live(log_in_member(conn, member), ~p"/")
+
+      assert has_element?(view, "#mobile-menu-panel #current-member-mobile", member.display_name)
+
+      assert has_element?(
+               view,
+               ~s(#mobile-menu-panel a[href="/sign-out"][data-method="delete"]),
+               "Sign out"
+             )
+
+      refute has_element?(view, ~s(#mobile-menu-panel a[href="/sign-in"]))
+      refute has_element?(view, ~s(#mobile-menu-panel a[href="/co-host/events"]))
+    end
+
+    test "holds the Co-host link for a Co-host", %{conn: conn} do
+      conn =
+        log_in_member(conn, ElixirMelbourne.AccountsFixtures.member_fixture(%{co_host: true}))
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, ~s(#mobile-menu-panel a[href="/co-host/events"]), "Co-host")
     end
   end
 

@@ -33,28 +33,51 @@ defmodule ElixirMelbourneWeb.Layouts do
             <.logo_mark />
             <span class="font-heading text-xl font-extrabold tracking-tight">Elixir Melbourne</span>
           </a>
-          <nav aria-label="Main" class="w-full sm:w-auto sm:flex-1">
+          <nav aria-label="Main" class="hidden md:block md:flex-1">
             <ul class="menu menu-horizontal -ms-3 p-0 text-base">
-              <.nav_link href={~p"/events"}>Events</.nav_link>
-              <.nav_link href={~p"/talks"}>Talks</.nav_link>
-              <.nav_link href={~p"/members"}>Members</.nav_link>
-              <.nav_link href={~p"/propose"}>Propose a talk</.nav_link>
-              <.nav_link :if={Scope.co_host?(@current_scope)} href={~p"/co-host/events"}>
-                Co-host
-              </.nav_link>
+              <.nav_links current_scope={@current_scope} />
             </ul>
           </nav>
-          <a :if={!@current_scope} href={~p"/sign-in"} class="btn btn-neutral">Sign in</a>
-          <div :if={@current_scope} class="flex max-w-full min-w-0 items-center gap-3">
+          <a :if={!@current_scope} href={~p"/sign-in"} class="btn btn-neutral hidden md:inline-flex">
+            Sign in
+          </a>
+          <div :if={@current_scope} class="hidden max-w-full min-w-0 items-center gap-3 md:flex">
             <span
               id="current-member"
               title={@current_scope.member.display_name}
-              class="max-w-40 min-w-0 truncate font-medium sm:max-w-64"
+              class="max-w-64 min-w-0 truncate font-medium"
             >
               {@current_scope.member.display_name}
             </span>
             <.link href={~p"/sign-out"} method="delete" class="btn btn-neutral">Sign out</.link>
           </div>
+          <details id="mobile-menu" class="dropdown dropdown-end ml-auto md:hidden">
+            <summary
+              aria-label="Menu"
+              class="btn btn-ghost btn-square min-h-11 min-w-11 list-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
+            >
+              <.icon name="hero-bars-3" class="size-6" />
+            </summary>
+            <ul
+              id="mobile-menu-panel"
+              class="dropdown-content menu z-50 mt-2 w-64 rounded-box bg-base-100 p-2 text-base shadow-lg"
+            >
+              <.nav_links current_scope={@current_scope} />
+              <.nav_link :if={!@current_scope} href={~p"/sign-in"}>Sign in</.nav_link>
+              <li :if={@current_scope} class="mt-1 border-t border-base-300 pt-1">
+                <span
+                  id="current-member-mobile"
+                  title={@current_scope.member.display_name}
+                  class="block truncate px-3 py-3 font-medium"
+                >
+                  {@current_scope.member.display_name}
+                </span>
+              </li>
+              <.nav_link :if={@current_scope} href={~p"/sign-out"} method="delete">
+                Sign out
+              </.nav_link>
+            </ul>
+          </details>
         </header>
       </div>
 
@@ -106,18 +129,32 @@ defmodule ElixirMelbourneWeb.Layouts do
     """
   end
 
+  attr :current_scope, :map, default: nil
+
+  defp nav_links(assigns) do
+    ~H"""
+    <.nav_link href={~p"/events"}>Events</.nav_link>
+    <.nav_link href={~p"/talks"}>Talks</.nav_link>
+    <.nav_link href={~p"/members"}>Members</.nav_link>
+    <.nav_link href={~p"/propose"}>Propose a talk</.nav_link>
+    <.nav_link :if={Scope.co_host?(@current_scope)} href={~p"/co-host/events"}>Co-host</.nav_link>
+    """
+  end
+
   attr :href, :string, required: true
+  attr :method, :string, default: "get"
   slot :inner_block, required: true
 
   defp nav_link(assigns) do
     ~H"""
     <li>
-      <a
+      <.link
         href={@href}
+        method={@method}
         class="flex min-h-11 items-center font-medium focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary"
       >
         {render_slot(@inner_block)}
-      </a>
+      </.link>
     </li>
     """
   end
