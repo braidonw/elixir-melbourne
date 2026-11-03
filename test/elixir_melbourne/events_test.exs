@@ -676,7 +676,7 @@ defmodule ElixirMelbourne.EventsTest do
   describe "list_calendar_events/1" do
     @calendar_now ~U[2026-11-10 00:00:00Z]
 
-    test "returns Published and Cancelled Events that are upcoming or ended within 12 months" do
+    test "returns Published and Cancelled Events that are upcoming or ended within the last 365 days" do
       recent = published(~U[2026-01-01 07:00:00Z], ~U[2026-01-01 10:00:00Z])
 
       cancelled =
@@ -695,7 +695,7 @@ defmodule ElixirMelbourne.EventsTest do
       assert Events.list_calendar_events(@calendar_now) == []
     end
 
-    test "the 12 month window is measured from the end time" do
+    test "the 365 day window is measured from the end time" do
       cutoff = ~U[2025-11-10 00:00:00Z]
       published(~U[2025-11-09 20:00:00Z], cutoff)
       inside = published(~U[2025-11-09 20:00:00Z], ~U[2025-11-10 00:00:01Z])
