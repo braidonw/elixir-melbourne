@@ -60,7 +60,7 @@ ENV LANGUAGE=en_US:en
 ENV LC_ALL=en_US.UTF-8
 
 WORKDIR "/app"
-RUN chown nobody /app
+RUN mkdir /app/data && chown nobody /app /app/data
 
 ENV MIX_ENV="prod"
 
@@ -68,4 +68,4 @@ COPY --from=builder --chown=nobody:root /app/_build/${MIX_ENV}/rel/elixir_melbou
 
 USER nobody
 
-CMD ["/app/bin/server"]
+CMD ["/app/bin/start"]

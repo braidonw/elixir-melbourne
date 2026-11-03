@@ -25,3 +25,8 @@ erl_crash.dump
 
 # Local browser automation output
 /.playwright-mcp/
+
+# SQLite databases
+*.db
+*.db-shm
+*.db-wal

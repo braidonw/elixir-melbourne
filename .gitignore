@@ -35,3 +35,7 @@ elixir_melbourne-*.tar
 npm-debug.log
 /assets/node_modules/
 
+# SQLite databases
+*.db
+*.db-shm
+*.db-wal
