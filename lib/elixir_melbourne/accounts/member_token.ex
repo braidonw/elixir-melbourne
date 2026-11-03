@@ -6,8 +6,6 @@ defmodule ElixirMelbourne.Accounts.MemberToken do
 
   @rand_size 32
 
-  @type t :: %__MODULE__{}
-
   schema "members_tokens" do
     field :token, :binary
     field :context, :string

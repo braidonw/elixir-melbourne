@@ -152,7 +152,7 @@ defmodule ElixirMelbourneWeb.MemberAuth do
   Disconnects every open LiveView on the given session tokens so each remounts.
   """
   def disconnect_sessions(tokens) do
-    for %{token: token} <- tokens do
+    for token <- tokens do
       ElixirMelbourneWeb.Endpoint.broadcast(member_session_topic(token), "disconnect", %{})
     end
 

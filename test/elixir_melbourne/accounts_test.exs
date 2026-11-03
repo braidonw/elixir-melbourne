@@ -347,7 +347,7 @@ defmodule ElixirMelbourne.AccountsTest do
       assert {:ok, {revoked, tokens}} = Accounts.revoke_co_host(actor, target)
       refute revoked.co_host
       refute Repo.get!(Member, target.id).co_host
-      assert Enum.sort(Enum.map(tokens, & &1.token)) == Enum.sort([current_token, old_token])
+      assert Enum.sort(tokens) == Enum.sort([current_token, old_token])
       assert Accounts.get_member_by_session_token(current_token)
     end
 

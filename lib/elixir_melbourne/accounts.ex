@@ -113,11 +113,13 @@ defmodule ElixirMelbourne.Accounts do
   """
   @spec grant_co_host(Scope.t(), Member.t()) :: {:ok, Member.t()} | {:error, :not_co_host}
   def grant_co_host(%Scope{} = actor, %Member{} = member) do
-    if co_host_in_database?(actor) do
-      {:ok, member |> Changeset.change(co_host: true) |> Repo.update!()}
-    else
-      {:error, :not_co_host}
-    end
+    Repo.transact(fn ->
+      if co_host_in_database?(actor) do
+        {:ok, set_co_host!(member, true)}
+      else
+        {:error, :not_co_host}
+      end
+    end)
   end
 
   @doc """
@@ -127,14 +129,16 @@ defmodule ElixirMelbourne.Accounts do
   LiveViews. The tokens stay valid and the Member stays signed in.
   """
   @spec revoke_co_host(Scope.t(), Member.t()) ::
-          {:ok, {Member.t(), [MemberToken.t()]}} | {:error, :not_co_host}
+          {:ok, {Member.t(), [binary()]}} | {:error, :not_co_host}
   def revoke_co_host(%Scope{} = actor, %Member{} = member) do
-    if co_host_in_database?(actor) do
-      member = member |> Changeset.change(co_host: false) |> Repo.update!()
-      {:ok, {member, list_session_tokens(member)}}
-    else
-      {:error, :not_co_host}
-    end
+    Repo.transact(fn ->
+      if co_host_in_database?(actor) do
+        member = set_co_host!(member, false)
+        {:ok, {member, list_session_tokens(member)}}
+      else
+        {:error, :not_co_host}
+      end
+    end)
   end
 
   @doc """
@@ -142,8 +146,17 @@ defmodule ElixirMelbourne.Accounts do
   """
   @spec grant_co_host_by_email!(String.t()) :: Member.t()
   def grant_co_host_by_email!(email) do
-    Repo.get_by!(Member, email: email)
+    member = Repo.get_by!(Member, email: email)
+
+    member
     |> Changeset.change(co_host: true)
+    |> Repo.update!()
+  end
+
+  defp set_co_host!(%Member{id: id}, co_host) do
+    Member
+    |> Repo.get!(id)
+    |> Changeset.change(co_host: co_host)
     |> Repo.update!()
   end
 
@@ -152,7 +165,11 @@ defmodule ElixirMelbourne.Accounts do
   end
 
   defp list_session_tokens(%Member{id: id}) do
-    Repo.all(from t in MemberToken, where: t.member_id == ^id and t.context == "session")
+    Repo.all(
+      from t in MemberToken,
+        where: t.member_id == ^id and t.context == "session",
+        select: t.token
+    )
   end
 
   ## Session

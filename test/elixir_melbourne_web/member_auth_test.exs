@@ -161,12 +161,12 @@ defmodule ElixirMelbourneWeb.MemberAuthTest do
         for _ <- 1..2 do
           token = Accounts.generate_member_session_token(member)
           ElixirMelbourneWeb.Endpoint.subscribe("members_sessions:#{Base.url_encode64(token)}")
-          %{token: token}
+          token
         end
 
       assert MemberAuth.disconnect_sessions(tokens) == :ok
 
-      for %{token: token} <- tokens do
+      for token <- tokens do
         topic = "members_sessions:#{Base.url_encode64(token)}"
         assert_receive %Phoenix.Socket.Broadcast{event: "disconnect", topic: ^topic}
       end
