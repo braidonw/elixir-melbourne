@@ -148,15 +148,29 @@ defmodule ElixirMelbourne.Events do
   end
 
   @doc """
-  Moves a Published Event to Cancelled. Nothing is sent and RSVPs are kept.
+  Whether an Event can be Cancelled. Only a Published Event that has not ended can.
+  """
+  @spec cancellable?(Event.t(), DateTime.t()) :: boolean()
+  def cancellable?(%Event{} = event, %DateTime{} = now) do
+    event.state == :published and DateTime.compare(event.ends_at, now) == :gt
+  end
+
+  @doc """
+  Moves a Published Event that has not ended to Cancelled. Nothing is sent and RSVPs are kept.
   """
   @spec cancel_event(Scope.t(), Event.t()) ::
-          {:ok, Event.t()} | {:error, :not_co_host | :not_published}
+          {:ok, Event.t()} | {:error, :not_co_host | :not_published | :ended}
   def cancel_event(%Scope{} = actor, %Event{id: id}) do
     as_co_host(actor, fn ->
+      now = DateTime.utc_now()
+
       case Repo.preload(Repo.get!(Event, id), :venue) do
         %Event{state: :published} = event ->
-          event |> Changeset.change(state: :cancelled) |> Repo.update()
+          if cancellable?(event, now) do
+            event |> Changeset.change(state: :cancelled) |> Repo.update()
+          else
+            {:error, :ended}
+          end
 
         %Event{state: state} when state in [:draft, :cancelled] ->
           {:error, :not_published}

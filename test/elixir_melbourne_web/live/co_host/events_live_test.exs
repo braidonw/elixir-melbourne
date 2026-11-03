@@ -346,6 +346,25 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
       refute has_element?(view, "#cancel-event")
     end
 
+    test "cancelling an Event that has ended since the page opened flashes an error", %{
+      conn: conn
+    } do
+      event = event_fixture(%{state: :published})
+      {:ok, view, _html} = live(conn, ~p"/co-host/events/#{event.id}")
+
+      ended_at = DateTime.add(DateTime.utc_now(:second), -1, :hour)
+
+      Repo.update_all(from(e in Event, where: e.id == ^event.id),
+        set: [starts_at: DateTime.add(ended_at, -3, :hour), ends_at: ended_at]
+      )
+
+      view |> element("#cancel-event") |> render_click()
+
+      assert has_element?(view, "#flash-error", "This Event has already ended.")
+      assert has_element?(view, "#event-state", "Published")
+      assert Repo.get!(Event, event.id).state == :published
+    end
+
     test "a stale page refuses a revoked Co-host cancelling", %{conn: conn, co_host: co_host} do
       event = event_fixture(%{state: :published})
       {:ok, view, _html} = live(conn, ~p"/co-host/events/#{event.id}")

@@ -138,11 +138,10 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
     } do
       upcoming(%{state: :cancelled})
 
-      {:ok, _view, html} = live(conn, ~p"/")
+      {:ok, view, _html} = live(conn, ~p"/")
 
-      {welcome_at, _} = :binary.match(html, ~s(id="welcome"))
-      {upcoming_at, _} = :binary.match(html, ~s(id="other-events"))
-      assert welcome_at < upcoming_at
+      assert has_element?(view, ~s(section[aria-labelledby="welcome"] ~ #other-events))
+      refute has_element?(view, ~s(#other-events ~ section[aria-labelledby="welcome"]))
     end
   end
 
@@ -437,12 +436,34 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
     end
 
     test "a Cancelled Event shows a notice and closed RSVPs", %{conn: conn} do
-      event = upcoming(%{state: :cancelled})
+      event =
+        upcoming(%{state: :cancelled, stream_url: "https://stream.example.com/live"})
 
       {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
 
-      assert has_element?(view, "#event-cancelled", "This Event has been cancelled.")
+      assert has_element?(
+               view,
+               ~s(#event-cancelled[role="alert"]),
+               "This Event has been cancelled."
+             )
+
       assert has_element?(view, "#rsvp-closed")
+      refute has_element?(view, "#event-stream")
+    end
+
+    test "a Talk on a Cancelled Event stays on its Event page and its Talk page opens", %{
+      conn: conn
+    } do
+      event = upcoming(%{state: :cancelled})
+      talk = talk_fixture(event, %{title: "Still happening in spirit"})
+
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+      assert has_element?(view, "#talk-link-#{talk.id}", "Still happening in spirit")
+
+      {:ok, talk_view, _html} =
+        view |> element("#talk-link-#{talk.id}") |> render_click() |> follow_redirect(conn)
+
+      assert has_element?(talk_view, "#talk-title", "Still happening in spirit")
     end
 
     test "a Published Event has no cancelled notice", %{conn: conn} do

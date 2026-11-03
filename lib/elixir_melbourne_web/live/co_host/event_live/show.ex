@@ -51,6 +51,12 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Show do
          |> assign(:event, Events.get_event!(scope, event.id))
          |> put_flash(:error, "Only Published Events can be Cancelled.")}
 
+      {:error, :ended} ->
+        {:noreply,
+         socket
+         |> assign(:event, Events.get_event!(scope, event.id))
+         |> put_flash(:error, "This Event has already ended.")}
+
       {:error, :not_co_host} ->
         {:noreply, MemberAuth.refuse_not_co_host(socket)}
     end
@@ -117,7 +123,7 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Show do
             Publish
           </button>
           <button
-            :if={@event.state == :published and DateTime.compare(@event.ends_at, @now) == :gt}
+            :if={Events.cancellable?(@event, @now)}
             id="cancel-event"
             type="button"
             phx-click="cancel"

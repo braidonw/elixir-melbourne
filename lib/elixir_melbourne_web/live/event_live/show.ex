@@ -85,15 +85,20 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
             <span :if={@event.state == :draft} id="event-draft-badge" class="badge badge-neutral">
               Draft
             </span>
-            <p :if={@event.state == :cancelled} id="event-cancelled" class="alert alert-warning">
+            <div
+              :if={@event.state == :cancelled}
+              id="event-cancelled"
+              role="alert"
+              class="alert alert-warning"
+            >
               This Event has been cancelled.
-            </p>
+            </div>
             <h1 id="event-title" class="text-4xl break-words sm:text-5xl">{@event.title}</h1>
             <p id="event-when" class="text-xl text-muted">
               {EventTime.range(@event.starts_at, @event.ends_at)}
             </p>
             <a
-              :if={@event.stream_url}
+              :if={@event.stream_url && @event.state != :cancelled}
               id="event-stream"
               href={@event.stream_url}
               rel="noopener noreferrer"

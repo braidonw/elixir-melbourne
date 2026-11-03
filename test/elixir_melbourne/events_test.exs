@@ -381,6 +381,30 @@ defmodule ElixirMelbourne.EventsTest do
       assert Repo.get!(Event, cancelled.id).state == :cancelled
     end
 
+    test "refuses a Published Event that has ended with :ended", %{co_host: co_host} do
+      starts_at = DateTime.add(DateTime.utc_now(:second), -7, :day)
+
+      ended =
+        event_fixture(%{
+          state: :published,
+          starts_at: starts_at,
+          ends_at: DateTime.add(starts_at, 3, :hour)
+        })
+
+      assert {:error, :ended} = Events.cancel_event(co_host, ended)
+      assert Repo.get!(Event, ended.id).state == :published
+    end
+
+    test "cancellable?/2 needs a Published Event whose end is after now" do
+      event = event_fixture(%{state: :published})
+      ends_at = event.ends_at
+
+      assert Events.cancellable?(event, DateTime.add(ends_at, -1, :second))
+      refute Events.cancellable?(event, ends_at)
+      refute Events.cancellable?(%{event | state: :draft}, DateTime.add(ends_at, -1, :second))
+      refute Events.cancellable?(%{event | state: :cancelled}, DateTime.add(ends_at, -1, :second))
+    end
+
     test "a non-Co-host gets :not_co_host and nothing changes", %{member: member} do
       event = event_fixture(%{state: :published})
 
