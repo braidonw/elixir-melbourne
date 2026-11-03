@@ -40,6 +40,9 @@ defmodule ElixirMelbourneWeb.ProfileLive do
     <Layouts.app flash={@flash} current_scope={@current_scope}>
       <section class="flex max-w-2xl flex-col gap-6">
         <h1 class="text-4xl sm:text-5xl">Your profile</h1>
+        <.link id="my-proposals-link" navigate={~p"/proposals"} class="font-semibold">
+          My proposals
+        </.link>
         <.form for={@form} id="profile-form" phx-change="validate" phx-submit="save">
           <.input field={@form[:display_name]} type="text" label="Display name" />
           <.input field={@form[:role]} type="text" label="Role" />

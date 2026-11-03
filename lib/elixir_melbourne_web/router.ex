@@ -44,6 +44,8 @@ defmodule ElixirMelbourneWeb.Router do
       live "/co-host/venues/:id/edit", CoHost.VenueLive.Form, :edit
       live "/co-host/members", CoHost.MemberIndexLive
       live "/co-host/members/:id", CoHost.MemberShowLive
+      live "/co-host/proposals", CoHost.ProposalLive.Index
+      live "/co-host/proposals/:id", CoHost.ProposalLive.Show
     end
 
     get "/auth/github", GitHubAuthController, :request
@@ -52,7 +54,6 @@ defmodule ElixirMelbourneWeb.Router do
     delete "/sign-out", MemberSessionController, :delete
 
     get "/members", PlaceholderController, :show
-    get "/propose", PlaceholderController, :show
     get "/calendar", PlaceholderController, :show
   end
 
@@ -61,6 +62,9 @@ defmodule ElixirMelbourneWeb.Router do
 
     live_session :member, on_mount: [{ElixirMelbourneWeb.MemberAuth, :require_authenticated}] do
       live "/profile", ProfileLive
+      live "/propose", ProposalLive.Form, :new
+      live "/proposals", ProposalLive.Index
+      live "/proposals/:id/edit", ProposalLive.Form, :edit
     end
   end
 

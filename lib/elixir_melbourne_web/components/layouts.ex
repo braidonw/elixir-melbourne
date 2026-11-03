@@ -89,6 +89,9 @@ defmodule ElixirMelbourneWeb.Layouts do
                 <.nav_link :if={@current_scope} id="mobile-profile" href={~p"/profile"}>
                   Profile
                 </.nav_link>
+                <.nav_link :if={@current_scope} id="mobile-my-proposals" href={~p"/proposals"}>
+                  My proposals
+                </.nav_link>
                 <.nav_link :if={@current_scope} href={~p"/sign-out"} method="delete">
                   Sign out
                 </.nav_link>
@@ -119,7 +122,7 @@ defmodule ElixirMelbourneWeb.Layouts do
   @doc """
   Renders the tabs shared by every Co-host page.
   """
-  attr :active, :atom, required: true, values: [:events, :venues, :members]
+  attr :active, :atom, required: true, values: [:events, :venues, :members, :proposals]
 
   def co_host_nav(assigns) do
     ~H"""
@@ -141,6 +144,12 @@ defmodule ElixirMelbourneWeb.Layouts do
         class={["tab min-h-11", @active == :members && "tab-active"]}
       >
         Members
+      </.link>
+      <.link
+        navigate={~p"/co-host/proposals"}
+        class={["tab min-h-11", @active == :proposals && "tab-active"]}
+      >
+        Proposals
       </.link>
     </nav>
     """

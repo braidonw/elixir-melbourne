@@ -178,6 +178,9 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
               </li>
             </ul>
           </section>
+          <p id="propose-prompt">
+            Got a talk idea? <.link href={~p"/propose"} class="font-semibold">Propose a talk</.link>.
+          </p>
           <section
             :if={@attendees}
             id="attendee-list"
