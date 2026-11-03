@@ -193,7 +193,7 @@ defmodule ElixirMelbourneWeb.EventComponents do
           {@totals.going} going, {@totals.maybe} maybe
         </p>
         <div :if={@preview} id="attendee-preview" class="flex flex-col gap-2">
-          <p :if={@preview == []} class="text-sm">No one yet.</p>
+          <p :if={@preview == []} class="text-sm">No one to show yet.</p>
           <ul :if={@preview != []} class="flex flex-col gap-1">
             <li :for={member <- @preview} id={"preview-attendee-#{member.id}"}>
               {member.display_name}

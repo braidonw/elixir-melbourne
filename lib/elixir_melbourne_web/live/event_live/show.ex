@@ -85,19 +85,19 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
     ~H"""
     <div id={@id} class="flex flex-col gap-2">
       <h3 class="text-xl">{@title}</h3>
-      <p :if={@members == []} class="text-muted">No one yet.</p>
+      <p :if={@members == []} class="text-muted">No one to show yet.</p>
       <ul :if={@members != []} class="flex flex-col gap-2">
         <li
-          :for={member <- @members}
+          :for={{member, labels} <- Enum.map(@members, &{&1, Member.status_labels(&1)})}
           id={"attendee-#{member.id}"}
           class="card card-border border-base-300 bg-white"
         >
           <div class="card-body gap-2 px-5 py-4">
             <span class="font-semibold break-words">{member.display_name}</span>
             <span :if={member.role} class="text-muted break-words">{member.role}</span>
-            <div :if={Member.status_labels(member) != []} class="flex flex-wrap gap-2">
+            <div :if={labels != []} class="flex flex-wrap gap-2">
               <span
-                :for={label <- Member.status_labels(member)}
+                :for={label <- labels}
                 class="badge badge-soft badge-primary font-semibold"
               >
                 {label}
