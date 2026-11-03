@@ -129,7 +129,7 @@ defmodule ElixirMelbourne.EventsTest do
     test "rejects a time repeated by the April fall-back", %{co_host: co_host} do
       attrs =
         event_attrs(venue_fixture(), %{
-          "starts_at_local" => "2026-04-05T20:00",
+          "starts_at_local" => "2026-04-04T20:00",
           "ends_at_local" => "2026-04-05T02:30"
         })
 
@@ -258,6 +258,30 @@ defmodule ElixirMelbourne.EventsTest do
                Events.update_event(co_host, event, %{"starts_at_local" => ""})
 
       assert %{starts_at_local: ["can't be blank"]} = errors_on(changeset)
+    end
+
+    test "a daylight saving failure does not add an ordering error", %{co_host: co_host} do
+      event =
+        event_fixture(%{starts_at: ~U[2026-10-10 07:00:00Z], ends_at: ~U[2026-10-10 10:00:00Z]})
+
+      attrs = %{"starts_at_local" => "2026-10-04T02:30", "ends_at_local" => "2026-10-04T05:00"}
+
+      assert {:error, changeset} = Events.update_event(co_host, event, attrs)
+
+      assert errors_on(changeset) == %{
+               starts_at_local: ["falls in a daylight saving change, pick another time"]
+             }
+    end
+
+    test "a forged Venue id is a field error and leaves the Event unchanged", %{
+      co_host: co_host
+    } do
+      event = event_fixture()
+
+      assert {:error, changeset} = Events.update_event(co_host, event, %{"venue_id" => 999_999})
+
+      assert %{venue_id: ["does not exist"]} = errors_on(changeset)
+      assert Repo.get!(Event, event.id).venue_id == event.venue_id
     end
 
     test "edits a Published Event without changing its state", %{co_host: co_host} do

@@ -63,8 +63,8 @@ defmodule ElixirMelbourne.Events.Event do
   defp local_naive(utc), do: utc |> MelbourneTime.to_local() |> DateTime.to_naive()
 
   defp put_utc_time(changeset, field, local_field) do
-    case fetch_change(changeset, local_field) do
-      {:ok, %NaiveDateTime{} = naive} ->
+    case get_change(changeset, local_field) do
+      %NaiveDateTime{} = naive ->
         case MelbourneTime.to_utc(naive) do
           {:ok, utc} ->
             put_change(changeset, field, utc)
@@ -77,10 +77,7 @@ defmodule ElixirMelbourne.Events.Event do
             )
         end
 
-      {:ok, nil} ->
-        changeset
-
-      :error ->
+      nil ->
         changeset
     end
   end
@@ -89,11 +86,17 @@ defmodule ElixirMelbourne.Events.Event do
     starts_at = get_field(changeset, :starts_at)
     ends_at = get_field(changeset, :ends_at)
 
-    if starts_at && ends_at && DateTime.compare(ends_at, starts_at) != :gt do
-      add_error(changeset, :ends_at_local, "must be after the start")
-    else
+    if time_errors?(changeset) or is_nil(starts_at) or is_nil(ends_at) or
+         DateTime.compare(ends_at, starts_at) == :gt do
       changeset
+    else
+      add_error(changeset, :ends_at_local, "must be after the start")
     end
+  end
+
+  defp time_errors?(changeset) do
+    Keyword.has_key?(changeset.errors, :starts_at_local) or
+      Keyword.has_key?(changeset.errors, :ends_at_local)
   end
 
   defp validate_https_url(field, value) do
