@@ -97,9 +97,16 @@ defmodule ElixirMelbourne.Accounts.Member do
   @doc """
   The labels of the Statuses a Member has set, in a fixed order.
   """
-  @spec status_labels(t()) :: [String.t()]
-  def status_labels(%__MODULE__{} = member) do
-    for {field, label} <- @status_labels, Map.fetch!(member, field), do: label
+  @spec status_labels(%{
+          hiring: boolean(),
+          looking_for_work: boolean(),
+          happy_to_mentor: boolean(),
+          open_to_speaking: boolean()
+        }) :: [String.t()]
+  def status_labels(
+        %{hiring: _, looking_for_work: _, happy_to_mentor: _, open_to_speaking: _} = statuses
+      ) do
+    for {field, label} <- @status_labels, Map.fetch!(statuses, field), do: label
   end
 
   defp validate_https_url(field, url) do

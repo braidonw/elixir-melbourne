@@ -296,6 +296,16 @@ defmodule ElixirMelbourne.Events do
 
   ## RSVPs
 
+  @type attendee :: %{
+          id: integer(),
+          display_name: String.t(),
+          role: String.t() | nil,
+          hiring: boolean(),
+          looking_for_work: boolean(),
+          happy_to_mentor: boolean(),
+          open_to_speaking: boolean()
+        }
+
   @max_rsvp_check_delay_ms :timer.hours(24)
 
   @doc """
@@ -375,7 +385,7 @@ defmodule ElixirMelbourne.Events do
 
   Only signed-in Members may see it. Only the fields the Attendee List shows are loaded.
   """
-  @spec list_attendees(Scope.t(), Event.t()) :: %{going: [Member.t()], maybe: [Member.t()]}
+  @spec list_attendees(Scope.t(), Event.t()) :: %{going: [attendee()], maybe: [attendee()]}
   def list_attendees(%Scope{member: %Member{}}, %Event{id: event_id}) do
     rows =
       Repo.all(
@@ -385,15 +395,15 @@ defmodule ElixirMelbourne.Events do
           order_by: [fragment("? COLLATE NOCASE", m.display_name), m.id],
           select:
             {r.state,
-             struct(m, [
-               :id,
-               :display_name,
-               :role,
-               :hiring,
-               :looking_for_work,
-               :happy_to_mentor,
-               :open_to_speaking
-             ])}
+             %{
+               id: m.id,
+               display_name: m.display_name,
+               role: m.role,
+               hiring: m.hiring,
+               looking_for_work: m.looking_for_work,
+               happy_to_mentor: m.happy_to_mentor,
+               open_to_speaking: m.open_to_speaking
+             }}
       )
 
     grouped = Enum.group_by(rows, &elem(&1, 0), &elem(&1, 1))

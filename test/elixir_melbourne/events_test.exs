@@ -1028,7 +1028,9 @@ defmodule ElixirMelbourne.EventsTest do
       assert %{going: [attendee]} = Events.list_attendees(member, event)
       assert attendee.role == "Engineer"
       assert Member.status_labels(attendee) == ["Hiring"]
-      assert is_nil(attendee.email)
+
+      assert attendee |> Map.keys() |> Enum.sort() ==
+               ~w(display_name happy_to_mentor hiring id looking_for_work open_to_speaking role)a
     end
 
     test "refuses a visitor" do
