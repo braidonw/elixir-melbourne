@@ -155,6 +155,24 @@ defmodule ElixirMelbourneWeb.MemberAuthTest do
     end
   end
 
+  describe "disconnect_sessions/1" do
+    test "broadcasts a disconnect on every token's live socket topic", %{member: member} do
+      tokens =
+        for _ <- 1..2 do
+          token = Accounts.generate_member_session_token(member)
+          ElixirMelbourneWeb.Endpoint.subscribe("members_sessions:#{Base.url_encode64(token)}")
+          %{token: token}
+        end
+
+      assert MemberAuth.disconnect_sessions(tokens) == :ok
+
+      for %{token: token} <- tokens do
+        topic = "members_sessions:#{Base.url_encode64(token)}"
+        assert_receive %Phoenix.Socket.Broadcast{event: "disconnect", topic: ^topic}
+      end
+    end
+  end
+
   describe "fetch_current_scope_for_member/2" do
     test "authenticates member from session", %{conn: conn, member: member} do
       member_token = Accounts.generate_member_session_token(member)

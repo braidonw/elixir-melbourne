@@ -149,8 +149,20 @@ defmodule ElixirMelbourneWeb.MemberAuth do
   defp member_session_topic(token), do: "members_sessions:#{Base.url_encode64(token)}"
 
   @doc """
+  Disconnects every open LiveView on the given session tokens so each remounts.
+  """
+  def disconnect_sessions(tokens) do
+    for %{token: token} <- tokens do
+      ElixirMelbourneWeb.Endpoint.broadcast(member_session_topic(token), "disconnect", %{})
+    end
+
+    :ok
+  end
+
+  @doc """
   LiveView `on_mount` hooks. `:mount_current_scope` assigns the current scope, and
   `:require_authenticated` also redirects to the sign in page when nobody is signed in.
+  `:require_co_host` runs after it and sends a signed-in Member who is not a Co-host home.
   """
   def on_mount(:mount_current_scope, _params, session, socket) do
     {:cont, mount_current_scope(socket, session)}
@@ -166,6 +178,19 @@ defmodule ElixirMelbourneWeb.MemberAuth do
         socket
         |> Phoenix.LiveView.put_flash(:error, "You must sign in to access this page.")
         |> Phoenix.LiveView.redirect(to: ~p"/sign-in")
+
+      {:halt, socket}
+    end
+  end
+
+  def on_mount(:require_co_host, _params, _session, socket) do
+    if Scope.co_host?(socket.assigns.current_scope) do
+      {:cont, socket}
+    else
+      socket =
+        socket
+        |> Phoenix.LiveView.put_flash(:error, "Only Co-hosts can open that page.")
+        |> Phoenix.LiveView.redirect(to: ~p"/")
 
       {:halt, socket}
     end
