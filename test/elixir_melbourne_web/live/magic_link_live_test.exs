@@ -17,7 +17,7 @@ defmodule ElixirMelbourneWeb.MagicLinkLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/sign-in/#{token}")
 
-      assert has_element?(view, "h1", "Sign in as ada@example.com")
+      assert has_element?(view, "#magic-link-member", "Sign in as ada@example.com")
       assert has_element?(view, ~s(form#magic-link-form[action="/sign-in"][method="post"]))
       assert has_element?(view, "#magic-link-form button", "Sign in")
     end

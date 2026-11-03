@@ -19,7 +19,10 @@ defmodule ElixirMelbourneWeb.MagicLinkLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
       <section :if={@member} class="flex max-w-xl flex-col items-start gap-6">
-        <h1 class="text-4xl sm:text-5xl">Sign in as {@member.email}</h1>
+        <h1 class="text-4xl sm:text-5xl">Sign in</h1>
+        <p id="magic-link-member" class="text-lg break-all">
+          Sign in as <strong>{@member.email}</strong>
+        </p>
         <.form for={%{}} id="magic-link-form" action={~p"/sign-in"} method="post">
           <input type="hidden" name="token" value={@token} />
           <button type="submit" class="btn btn-primary">Sign in</button>
