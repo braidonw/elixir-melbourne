@@ -18,6 +18,8 @@ defmodule ElixirMelbourne.DataCase do
     quote do
       alias ElixirMelbourne.Repo
 
+      use Oban.Testing, repo: ElixirMelbourne.Repo, engine: Oban.Engines.Lite
+
       import Ecto
       import Ecto.Changeset
       import Ecto.Query

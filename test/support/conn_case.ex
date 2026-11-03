@@ -27,6 +27,7 @@ defmodule ElixirMelbourneWeb.ConnCase do
       import Phoenix.ConnTest
       import ElixirMelbourneWeb.ConnCase
       import Mox
+      use Oban.Testing, repo: ElixirMelbourne.Repo, engine: Oban.Engines.Lite
 
       setup :verify_on_exit!
     end
