@@ -45,7 +45,7 @@ defmodule ElixirMelbourneWeb.GitHubSignUpLiveTest do
       |> render_change()
 
     assert html =~ "can&#39;t be blank"
-    assert html =~ "must start with https://"
+    assert html =~ "must be a https://github.com link"
   end
 
   test "does not submit while the form is invalid", %{conn: conn} do

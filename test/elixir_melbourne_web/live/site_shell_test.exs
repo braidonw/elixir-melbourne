@@ -42,7 +42,7 @@ defmodule ElixirMelbourneWeb.SiteShellTest do
     } do
       doc = conn |> get(~p"/events") |> html_response(200) |> LazyHTML.from_document()
 
-      assert doc |> LazyHTML.query("header #current-member") |> LazyHTML.text() ==
+      assert doc |> LazyHTML.query("header #current-member") |> LazyHTML.text() |> String.trim() ==
                member.display_name
 
       assert doc |> LazyHTML.query(~s(header a[href="/sign-out"])) |> Enum.count() == 1

@@ -9,7 +9,6 @@ defmodule ElixirMelbourne.Accounts.Member do
     field :github_url, :string
     field :announcements, :boolean, default: true
     field :reminders, :boolean, default: true
-    field :authenticated_at, :utc_datetime, virtual: true
 
     timestamps(type: :utc_datetime)
   end
@@ -35,8 +34,19 @@ defmodule ElixirMelbourne.Accounts.Member do
     |> validate_required([:display_name])
     |> validate_length(:display_name, max: 80)
     |> validate_length(:github_url, max: 200)
-    |> validate_format(:github_url, ~r"^https://", message: "must start with https://")
+    |> validate_change(:github_url, &validate_github_url/2)
     |> unique_constraint(:email)
     |> unique_constraint(:github_id)
+  end
+
+  defp validate_github_url(:github_url, url) do
+    case URI.new(url) do
+      {:ok, %URI{scheme: "https", host: "github.com", path: path}}
+      when path not in [nil, "", "/"] ->
+        []
+
+      _ ->
+        [github_url: "must be a https://github.com link"]
+    end
   end
 end

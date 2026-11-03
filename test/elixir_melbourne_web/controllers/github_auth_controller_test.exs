@@ -64,20 +64,27 @@ defmodule ElixirMelbourneWeb.GitHubAuthControllerTest do
     test "rejects a state that does not match the session", %{conn: conn} do
       conn = conn |> with_state() |> get(~p"/auth/github/callback?code=abc&state=other-state")
 
-      assert_sign_in_error(conn, "failed")
+      assert_sign_in_error(conn, "Sign-in failed")
       refute get_session(conn, :github_oauth_state)
     end
 
     test "rejects a callback with no state in the session", %{conn: conn} do
       conn = conn |> init_test_session(%{}) |> get(~p"/auth/github/callback?code=abc&state=x")
 
-      assert_sign_in_error(conn, "failed")
+      assert_sign_in_error(conn, "Sign-in failed")
     end
 
     test "rejects a callback with no state param", %{conn: conn} do
       conn = conn |> with_state() |> get(~p"/auth/github/callback?code=abc")
 
-      assert_sign_in_error(conn, "cancelled")
+      assert_sign_in_error(conn, "Sign-in failed")
+      refute get_session(conn, :github_oauth_state)
+    end
+
+    test "rejects a callback with no code", %{conn: conn} do
+      conn = conn |> with_state() |> get(~p"/auth/github/callback?state=good-state")
+
+      assert_sign_in_error(conn, "Sign-in failed")
     end
 
     test "handles the user denying access", %{conn: conn} do
@@ -96,7 +103,7 @@ defmodule ElixirMelbourneWeb.GitHubAuthControllerTest do
       log =
         capture_log(fn ->
           conn = conn |> with_state() |> get(~p"/auth/github/callback?code=abc&state=good-state")
-          assert_sign_in_error(conn, "failed")
+          assert_sign_in_error(conn, "Sign-in failed")
         end)
 
       assert log =~ "GitHub sign in failed: :timeout"
@@ -142,6 +149,18 @@ defmodule ElixirMelbourneWeb.GitHubAuthControllerTest do
 
       assert_sign_in_error(conn, "verified primary email")
       assert Repo.aggregate(Member, :count) == 0
+    end
+
+    test "refuses an email that belongs to a Member linked to another GitHub account", %{
+      conn: conn
+    } do
+      member_fixture(%{email: "octo@example.com", github_id: 2002})
+      expect(GitHubMock, :fetch_identity, fn _code, _uri -> {:ok, identity()} end)
+
+      conn = conn |> with_state() |> get(~p"/auth/github/callback?code=abc&state=good-state")
+
+      assert_sign_in_error(conn, "another GitHub account")
+      assert Repo.aggregate(Member, :count) == 1
     end
 
     test "refuses an ambiguous email match", %{conn: conn} do
@@ -223,16 +242,29 @@ defmodule ElixirMelbourneWeb.GitHubAuthControllerTest do
       assert Repo.aggregate(Member, :count) == 0
     end
 
-    test "redirects to sign in when the email was taken in the meantime", %{conn: conn} do
+    test "redirects to sign in when the POST has no member params", %{conn: conn} do
+      conn = conn |> with_prefill() |> post(~p"/sign-up/github", %{})
+
+      assert_sign_in_error(conn, "Sign-in failed")
+      assert Repo.aggregate(Member, :count) == 0
+    end
+
+    test "logs and redirects to sign in when the email was taken in the meantime", %{conn: conn} do
       member_fixture(%{email: "octo@example.com", github_id: 2002})
 
-      conn =
-        conn
-        |> with_prefill()
-        |> post(~p"/sign-up/github", %{"member" => %{"display_name" => "Octo"}})
+      log =
+        capture_log(fn ->
+          conn =
+            conn
+            |> with_prefill()
+            |> post(~p"/sign-up/github", %{"member" => %{"display_name" => "Octo"}})
 
-      assert_sign_in_error(conn, "could not create")
-      refute get_session(conn, :github_prefill)
+          assert_sign_in_error(conn, "could not create")
+          refute get_session(conn, :github_prefill)
+        end)
+
+      assert log =~ "GitHub sign up failed:"
+      assert log =~ "email"
       assert Repo.aggregate(Member, :count) == 1
     end
   end

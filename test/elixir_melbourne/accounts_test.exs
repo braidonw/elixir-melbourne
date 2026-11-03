@@ -77,11 +77,12 @@ defmodule ElixirMelbourne.AccountsTest do
       assert Repo.get!(Member, member.id).github_id == nil
     end
 
-    test "does not match a Member already linked to another GitHub account" do
-      member_fixture(%{email: "octo@example.com", github_id: 2002})
+    test "does not link a Member already linked to another GitHub account" do
+      member = member_fixture(%{email: "octo@example.com", github_id: 2002})
 
-      assert {:sign_up, %{email: "octo@example.com"}} = Accounts.sign_in_with_github(identity())
-      assert Repo.aggregate(from(m in Member, where: m.github_id == 1001), :count) == 0
+      assert Accounts.sign_in_with_github(identity()) == {:error, :email_taken}
+      assert Repo.get!(Member, member.id).github_id == 2002
+      assert Repo.aggregate(Member, :count) == 1
     end
 
     test "returns :ambiguous_email when verified emails match two Members" do
@@ -188,19 +189,35 @@ defmodule ElixirMelbourne.AccountsTest do
       assert member.github_url == nil
     end
 
-    test "rejects a GitHub link that does not start with https://", %{prefill: prefill} do
-      for url <- ["javascript:alert(1)", "http://github.com/octo", "github.com/octo"] do
+    test "accepts a GitHub profile link", %{prefill: prefill} do
+      attrs = %{"display_name" => "Octo", "github_url" => "https://github.com/someone"}
+
+      assert {:ok, %Member{github_url: "https://github.com/someone"}} =
+               Accounts.register_github_member(prefill, attrs)
+    end
+
+    test "rejects a GitHub link that is not an https://github.com profile", %{prefill: prefill} do
+      for url <- [
+            "javascript:alert(1)",
+            "http://github.com/octo",
+            "github.com/octo",
+            "https://example.com/x",
+            "https://github.com.evil.example/x",
+            "https://",
+            "https://github.com",
+            "https://github.com/"
+          ] do
         attrs = %{"display_name" => "Octo", "github_url" => url}
 
         assert {:error, changeset} = Accounts.register_github_member(prefill, attrs)
-        assert %{github_url: ["must start with https://"]} = errors_on(changeset)
+        assert %{github_url: ["must be a https://github.com link"]} = errors_on(changeset)
       end
     end
 
     test "rejects a GitHub link over 200 characters", %{prefill: prefill} do
       attrs = %{
         "display_name" => "Octo",
-        "github_url" => "https://" <> String.duplicate("a", 200)
+        "github_url" => "https://github.com/" <> String.duplicate("a", 200)
       }
 
       assert {:error, changeset} = Accounts.register_github_member(prefill, attrs)

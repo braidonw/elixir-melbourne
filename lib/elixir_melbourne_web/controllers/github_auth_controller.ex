@@ -7,11 +7,8 @@ defmodule ElixirMelbourneWeb.GitHubAuthController do
   alias ElixirMelbourne.GitHub
   alias ElixirMelbourneWeb.MemberAuth
 
-  @github_client Application.compile_env(
-                   :elixir_melbourne,
-                   :github_client,
-                   ElixirMelbourne.GitHub.Client
-                 )
+  @github_client Application.compile_env!(:elixir_melbourne, :github_client)
+  @sign_in_failed "Sign-in failed, please try again."
 
   def request(conn, _params) do
     state = 32 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
@@ -19,6 +16,12 @@ defmodule ElixirMelbourneWeb.GitHubAuthController do
     conn
     |> put_session(:github_oauth_state, state)
     |> redirect(external: GitHub.authorize_url(state, callback_url()))
+  end
+
+  def callback(conn, %{"error" => "access_denied"}) do
+    conn
+    |> delete_session(:github_oauth_state)
+    |> sign_in_failed("Sign-in with GitHub was cancelled.")
   end
 
   def callback(conn, %{"state" => state, "code" => code})
@@ -29,14 +32,14 @@ defmodule ElixirMelbourneWeb.GitHubAuthController do
     if is_binary(expected_state) and Plug.Crypto.secure_compare(state, expected_state) do
       sign_in(conn, code)
     else
-      sign_in_failed(conn, "Sign in with GitHub failed. Please try again.")
+      sign_in_failed(conn, @sign_in_failed)
     end
   end
 
   def callback(conn, _params) do
     conn
     |> delete_session(:github_oauth_state)
-    |> sign_in_failed("Sign in with GitHub was cancelled.")
+    |> sign_in_failed(@sign_in_failed)
   end
 
   def create(conn, %{"member" => member_params}) do
@@ -46,6 +49,8 @@ defmodule ElixirMelbourneWeb.GitHubAuthController do
     end
   end
 
+  def create(conn, _params), do: sign_in_failed(conn, @sign_in_failed)
+
   defp sign_in(conn, code) do
     case @github_client.fetch_identity(code, callback_url()) do
       {:ok, identity} ->
@@ -53,7 +58,7 @@ defmodule ElixirMelbourneWeb.GitHubAuthController do
 
       {:error, reason} ->
         Logger.warning("GitHub sign in failed: #{inspect(reason)}")
-        sign_in_failed(conn, "Sign in with GitHub failed. Please try again.")
+        sign_in_failed(conn, @sign_in_failed)
     end
   end
 
@@ -76,6 +81,13 @@ defmodule ElixirMelbourneWeb.GitHubAuthController do
     )
   end
 
+  defp handle_sign_in(conn, {:error, :email_taken}) do
+    sign_in_failed(
+      conn,
+      "That email already belongs to a Member signed in with another GitHub account."
+    )
+  end
+
   defp handle_sign_in(conn, {:error, :ambiguous_email}) do
     sign_in_failed(
       conn,
@@ -92,7 +104,9 @@ defmodule ElixirMelbourneWeb.GitHubAuthController do
         |> put_flash(:info, "Welcome to Elixir Melbourne, #{member.display_name}.")
         |> MemberAuth.log_in_member(member, %{"remember_me" => "true"})
 
-      {:error, %Ecto.Changeset{}} ->
+      {:error, %Ecto.Changeset{} = changeset} ->
+        Logger.warning("GitHub sign up failed: #{inspect(changeset.errors)}")
+
         sign_in_failed(
           conn,
           "We could not create your account. Please sign in with GitHub again."

@@ -10,6 +10,8 @@ defmodule ElixirMelbourne.Accounts do
   alias ElixirMelbourne.Accounts.MemberToken
   alias ElixirMelbourne.Repo
 
+  @session_validity_in_days 14
+
   @type github_identity :: ElixirMelbourne.GitHub.identity()
   @type github_prefill :: %{
           github_id: integer(),
@@ -22,12 +24,13 @@ defmodule ElixirMelbourne.Accounts do
   Resolves a GitHub identity to a Member, a sign-up prefill or an error.
 
   Emails GitHub has not verified are ignored. A verified email only links to a
-  Member with no GitHub identity yet.
+  Member with no GitHub identity yet. A sign up is refused when its email already
+  belongs to a Member linked to another GitHub account.
   """
   @spec sign_in_with_github(github_identity()) ::
           {:ok, Member.t()}
           | {:sign_up, github_prefill()}
-          | {:error, :ambiguous_email | :no_verified_email}
+          | {:error, :ambiguous_email | :email_taken | :no_verified_email}
   def sign_in_with_github(identity) do
     case Repo.get_by(Member, github_id: identity.id) do
       %Member{} = member -> {:ok, member}
@@ -52,13 +55,17 @@ defmodule ElixirMelbourne.Accounts do
   defp sign_up_prefill(identity) do
     case Enum.find(identity.emails, &(&1.primary and &1.verified)) do
       %{email: email} ->
-        {:sign_up,
-         %{
-           github_id: identity.id,
-           email: email,
-           display_name: display_name(identity),
-           github_url: identity.html_url
-         }}
+        if Repo.exists?(from m in Member, where: m.email == ^email) do
+          {:error, :email_taken}
+        else
+          {:sign_up,
+           %{
+             github_id: identity.id,
+             email: email,
+             display_name: display_name(identity),
+             github_url: identity.html_url
+           }}
+        end
 
       nil ->
         {:error, :no_verified_email}
@@ -104,8 +111,15 @@ defmodule ElixirMelbourne.Accounts do
   If the token is valid `{member, token_inserted_at}` is returned, otherwise `nil` is returned.
   """
   def get_member_by_session_token(token) do
-    {:ok, query} = MemberToken.verify_session_token_query(token)
-    Repo.one(query)
+    Repo.one(session_member_query(token))
+  end
+
+  defp session_member_query(token) do
+    from t in MemberToken,
+      join: member in assoc(t, :member),
+      where: t.token == ^token and t.context == "session",
+      where: t.inserted_at > ago(@session_validity_in_days, "day"),
+      select: {member, t.inserted_at}
   end
 
   @doc """

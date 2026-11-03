@@ -14,8 +14,8 @@ defmodule ElixirMelbourne.GitHub.Client do
   @impl true
   def fetch_identity(code, redirect_uri) do
     with {:ok, token} <- fetch_token(code, redirect_uri),
-         {:ok, user} <- get(@user_url, token),
-         {:ok, emails} <- get(@emails_url, token) do
+         {:ok, user} <- get_json(@user_url, token),
+         {:ok, emails} <- get_json(@emails_url, token) do
       {:ok, build_identity(user, emails)}
     end
   end
@@ -47,7 +47,7 @@ defmodule ElixirMelbourne.GitHub.Client do
     end
   end
 
-  defp get(url, token) do
+  defp get_json(url, token) do
     response =
       Req.get(
         request_options(
