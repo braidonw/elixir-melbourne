@@ -1,6 +1,8 @@
 defmodule ElixirMelbourneWeb.Router do
   use ElixirMelbourneWeb, :router
 
+  import ElixirMelbourneWeb.MemberAuth
+
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session
@@ -8,21 +10,28 @@ defmodule ElixirMelbourneWeb.Router do
     plug :put_root_layout, html: {ElixirMelbourneWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
+    plug :fetch_current_scope_for_member
   end
 
   scope "/", ElixirMelbourneWeb do
     pipe_through :browser
 
-    live_session :default do
+    live_session :default, on_mount: [{ElixirMelbourneWeb.MemberAuth, :mount_current_scope}] do
       live "/", HomeLive
       live "/code-of-conduct", CodeOfConductLive
+      live "/sign-in", SignInLive
+      live "/sign-up/github", GitHubSignUpLive
     end
+
+    get "/auth/github", GitHubAuthController, :request
+    get "/auth/github/callback", GitHubAuthController, :callback
+    post "/sign-up/github", GitHubAuthController, :create
+    delete "/sign-out", MemberSessionController, :delete
 
     get "/events", PlaceholderController, :show
     get "/talks", PlaceholderController, :show
     get "/members", PlaceholderController, :show
     get "/propose", PlaceholderController, :show
-    get "/sign-in", PlaceholderController, :show
     get "/calendar", PlaceholderController, :show
   end
 

@@ -9,7 +9,7 @@ defmodule ElixirMelbourneWeb.HomeLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash}>
+    <Layouts.app flash={@flash} current_scope={@current_scope}>
       <section aria-labelledby="welcome" class="flex flex-col gap-6">
         <h1 id="welcome" class="text-4xl leading-tight sm:text-6xl">
           Elixir Melbourne
