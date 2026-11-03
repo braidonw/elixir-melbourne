@@ -74,14 +74,6 @@ defmodule ElixirMelbourne.Events do
   end
 
   @doc """
-  Returns the earliest Published Event that has not ended, with its Venue, or nil.
-  """
-  @spec next_event(DateTime.t()) :: Event.t() | nil
-  def next_event(now \\ DateTime.utc_now()) do
-    Repo.one(from e in upcoming_query(now), limit: 1)
-  end
-
-  @doc """
   Lists Published Events that have not ended, earliest start first.
   """
   @spec list_upcoming_events(DateTime.t()) :: [Event.t()]
@@ -99,7 +91,7 @@ defmodule ElixirMelbourne.Events do
     Repo.all(
       from e in Event,
         where: e.state == :published and e.ends_at <= ^now,
-        order_by: [desc: e.starts_at],
+        order_by: [desc: e.starts_at, desc: e.id],
         preload: :venue
     )
   end
@@ -109,7 +101,7 @@ defmodule ElixirMelbourne.Events do
 
     from e in Event,
       where: e.state == :published and e.ends_at > ^now,
-      order_by: [asc: e.starts_at],
+      order_by: [asc: e.starts_at, asc: e.id],
       preload: :venue
   end
 

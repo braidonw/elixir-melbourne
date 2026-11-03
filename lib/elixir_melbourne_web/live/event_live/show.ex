@@ -21,8 +21,12 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
       <div class="flex flex-wrap gap-10">
         <article class="flex min-w-0 flex-[999_1_32rem] flex-col gap-8">
           <div class="flex flex-col items-start gap-3">
-            <.link navigate={~p"/events"} class="inline-flex min-h-11 items-center font-semibold">
-              All events
+            <.link
+              id="event-all-events"
+              navigate={~p"/events"}
+              class="inline-flex min-h-11 items-center font-semibold"
+            >
+              All Events
             </.link>
             <span :if={@event.state == :draft} id="event-draft-badge" class="badge badge-neutral">
               Draft
@@ -64,7 +68,7 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
                 id="event-map"
                 href={@event.venue.map_url}
                 rel="noopener noreferrer"
-                class="font-semibold"
+                class="inline-flex min-h-11 items-center font-semibold"
               >
                 Map
               </a>

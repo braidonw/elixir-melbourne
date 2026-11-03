@@ -28,4 +28,9 @@ defmodule ElixirMelbourneWeb.EventTimeTest do
   test "moment/1 formats a single moment in Melbourne time" do
     assert EventTime.moment(~U[2026-11-18 02:05:00Z]) == "Wednesday 18 November 2026, 1:05pm"
   end
+
+  test "month/1 and day/1 use the Melbourne date" do
+    assert EventTime.month(~U[2026-11-18 14:00:00Z]) == "Nov"
+    assert EventTime.day(~U[2026-11-18 14:00:00Z]) == 19
+  end
 end

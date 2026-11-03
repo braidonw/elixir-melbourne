@@ -391,6 +391,7 @@ defmodule ElixirMelbourne.EventsTest do
       later = published(~U[2026-12-16 07:00:00Z], ~U[2026-12-16 10:00:00Z])
       sooner = published(~U[2026-11-18 07:00:00Z], ~U[2026-11-18 10:00:00Z])
       published(~U[2026-10-01 07:00:00Z], ~U[2026-10-01 10:00:00Z])
+      event_fixture(%{starts_at: ~U[2026-11-12 07:00:00Z], ends_at: ~U[2026-11-12 10:00:00Z]})
 
       assert [first, second] = Events.list_upcoming_events(@now)
       assert first.id == sooner.id
@@ -433,18 +434,16 @@ defmodule ElixirMelbourne.EventsTest do
 
       assert Events.list_upcoming_events(@now) == []
       assert Events.list_past_events(@now) == []
-      assert Events.next_event(@now) == nil
     end
 
-    test "next_event/1 returns the earliest Upcoming Event with its Venue, or nil" do
-      assert Events.next_event(@now) == nil
+    test "Events with the same start are ordered by id in both lists" do
+      first = published(~U[2026-11-18 07:00:00Z], ~U[2026-11-18 10:00:00Z])
+      second = published(~U[2026-11-18 07:00:00Z], ~U[2026-11-18 10:00:00Z])
+      older_first = published(~U[2026-09-01 07:00:00Z], ~U[2026-09-01 10:00:00Z])
+      older_second = published(~U[2026-09-01 07:00:00Z], ~U[2026-09-01 10:00:00Z])
 
-      published(~U[2026-12-16 07:00:00Z], ~U[2026-12-16 10:00:00Z])
-      sooner = published(~U[2026-11-18 07:00:00Z], ~U[2026-11-18 10:00:00Z])
-      published(~U[2026-10-01 07:00:00Z], ~U[2026-10-01 10:00:00Z])
-
-      assert %Event{id: id, venue: %Venue{}} = Events.next_event(@now)
-      assert id == sooner.id
+      assert Enum.map(Events.list_upcoming_events(@now), & &1.id) == [first.id, second.id]
+      assert Enum.map(Events.list_past_events(@now), & &1.id) == [older_second.id, older_first.id]
     end
 
     test "the defaults use the current time" do
@@ -455,7 +454,6 @@ defmodule ElixirMelbourne.EventsTest do
       assert past_id == past.id
       assert [%Event{id: upcoming_id}] = Events.list_upcoming_events()
       assert upcoming_id == upcoming.id
-      assert %Event{id: ^upcoming_id} = Events.next_event()
     end
   end
 end

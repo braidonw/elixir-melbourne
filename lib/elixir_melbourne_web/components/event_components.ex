@@ -5,7 +5,6 @@ defmodule ElixirMelbourneWeb.EventComponents do
 
   use ElixirMelbourneWeb, :html
 
-  alias ElixirMelbourne.Events.MelbourneTime
   alias ElixirMelbourneWeb.EventTime
 
   @doc """
@@ -14,8 +13,6 @@ defmodule ElixirMelbourneWeb.EventComponents do
   attr :event, :map, required: true
 
   def event_card(assigns) do
-    assigns = assign(assigns, :local, MelbourneTime.to_local(assigns.event.starts_at))
-
     ~H"""
     <.link
       id={"event-card-#{@event.id}"}
@@ -27,8 +24,8 @@ defmodule ElixirMelbourneWeb.EventComponents do
           aria-hidden="true"
           class="flex size-16 shrink-0 flex-col items-center justify-center rounded-box bg-base-200 leading-tight font-semibold text-primary"
         >
-          <span class="text-xs uppercase">{Calendar.strftime(@local, "%b")}</span>
-          <span class="font-heading text-2xl font-extrabold">{@local.day}</span>
+          <span class="text-xs uppercase">{EventTime.month(@event.starts_at)}</span>
+          <span class="font-heading text-2xl font-extrabold">{EventTime.day(@event.starts_at)}</span>
         </span>
         <span class="flex min-w-0 flex-col">
           <span class="card-title text-lg break-words">{@event.title}</span>
