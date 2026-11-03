@@ -1,6 +1,6 @@
 defmodule ElixirMelbourne.Events do
   @moduledoc """
-  Events, the Venues that host them, and the Talks given at them.
+  Events, the Venues that host them, the Talks given at them, and Members' RSVPs.
 
   Writes take the acting scope and are refused unless that Member is a Co-host in
   the database. A Draft Event, and its Talks, are visible only to Co-hosts.
@@ -10,8 +10,10 @@ defmodule ElixirMelbourne.Events do
 
   alias Ecto.Changeset
   alias ElixirMelbourne.Accounts
+  alias ElixirMelbourne.Accounts.Member
   alias ElixirMelbourne.Accounts.Scope
   alias ElixirMelbourne.Events.Event
+  alias ElixirMelbourne.Events.Rsvp
   alias ElixirMelbourne.Events.Talk
   alias ElixirMelbourne.Events.Venue
   alias ElixirMelbourne.Repo
@@ -232,6 +234,82 @@ defmodule ElixirMelbourne.Events do
   @spec delete_talk(Scope.t(), Talk.t()) :: {:ok, Talk.t()} | {:error, :not_co_host}
   def delete_talk(%Scope{} = actor, %Talk{} = talk) do
     as_co_host(actor, fn -> Repo.delete(talk) end)
+  end
+
+  ## RSVPs
+
+  @max_rsvp_check_delay_ms :timer.hours(24)
+
+  @doc """
+  Whether RSVPs are being taken. Only a Published Event that has not started takes them.
+  """
+  @spec rsvps_open?(Event.t(), DateTime.t()) :: boolean()
+  def rsvps_open?(%Event{} = event, %DateTime{} = now) do
+    event.state == :published and DateTime.compare(event.starts_at, now) == :gt
+  end
+
+  @doc """
+  Milliseconds until the next check of whether RSVPs have closed, capped at 24 hours.
+  """
+  @spec rsvp_check_delay_ms(Event.t(), DateTime.t()) :: non_neg_integer()
+  def rsvp_check_delay_ms(%Event{} = event, %DateTime{} = now) do
+    event.starts_at
+    |> DateTime.diff(now, :millisecond)
+    |> max(0)
+    |> min(@max_rsvp_check_delay_ms)
+  end
+
+  @doc """
+  Records the Member's answer to an Event, replacing any earlier answer.
+
+  Refused with `{:error, :rsvps_closed}` unless the stored Event is open at the moment of the call.
+  """
+  @spec rsvp(Scope.t(), Event.t(), Rsvp.state()) :: {:ok, Rsvp.t()} | {:error, :rsvps_closed}
+  def rsvp(%Scope{member: %Member{} = member}, %Event{id: event_id}, state)
+      when state in [:going, :maybe, :not_going] do
+    Repo.transact(fn ->
+      now = DateTime.utc_now()
+
+      if rsvps_open?(Repo.get!(Event, event_id), now) do
+        {:ok,
+         Repo.insert!(%Rsvp{event_id: event_id, member_id: member.id, state: state},
+           on_conflict: {:replace, [:state, :updated_at]},
+           conflict_target: [:event_id, :member_id]
+         )}
+      else
+        {:error, :rsvps_closed}
+      end
+    end)
+  end
+
+  @doc """
+  The signed-in Member's answer to an Event, or nil for a visitor or no answer.
+  """
+  @spec get_rsvp_state(Scope.t() | nil, Event.t()) :: Rsvp.state() | nil
+  def get_rsvp_state(nil, %Event{}), do: nil
+
+  def get_rsvp_state(%Scope{member: %Member{id: member_id}}, %Event{id: event_id}) do
+    Repo.one(
+      from r in Rsvp,
+        where: r.event_id == ^event_id and r.member_id == ^member_id,
+        select: r.state
+    )
+  end
+
+  @doc """
+  Counts the Going and Maybe RSVPs for an Event. Not going is counted nowhere.
+  """
+  @spec rsvp_totals(Event.t()) :: %{going: non_neg_integer(), maybe: non_neg_integer()}
+  def rsvp_totals(%Event{id: event_id}) do
+    counts =
+      Repo.all(
+        from r in Rsvp,
+          where: r.event_id == ^event_id and r.state in [:going, :maybe],
+          group_by: r.state,
+          select: {r.state, count(r.id)}
+      )
+
+    Map.merge(%{going: 0, maybe: 0}, Map.new(counts))
   end
 
   # SQLite reports foreign key failures without a constraint name, so assoc_constraint cannot match.

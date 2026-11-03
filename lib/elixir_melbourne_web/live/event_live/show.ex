@@ -8,16 +8,65 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
 
   @impl true
   def mount(%{"id" => id}, _session, socket) do
-    event = Events.get_event!(socket.assigns.current_scope, id)
+    scope = socket.assigns.current_scope
+    event = Events.get_event!(scope, id)
     talks = Events.list_talks_for_event(event)
 
     {:ok,
      socket
      |> assign(:page_title, event.title)
      |> assign(:event, event)
+     |> assign(:rsvps_open?, Events.rsvps_open?(event, DateTime.utc_now()))
+     |> assign(:rsvp_state, Events.get_rsvp_state(scope, event))
+     |> assign(:rsvp_totals, Events.rsvp_totals(event))
      |> assign(:talks_empty?, talks == [])
-     |> stream(:talks, talks, dom_id: &"talk-#{&1.id}")}
+     |> stream(:talks, talks, dom_id: &"talk-#{&1.id}")
+     |> schedule_rsvp_check()}
   end
+
+  defp schedule_rsvp_check(socket) do
+    if connected?(socket) and socket.assigns.rsvps_open? do
+      delay_ms = Events.rsvp_check_delay_ms(socket.assigns.event, DateTime.utc_now())
+      Process.send_after(self(), :check_rsvps_open, delay_ms)
+    end
+
+    socket
+  end
+
+  @impl true
+  def handle_event("rsvp", %{"state" => state}, socket) do
+    event = socket.assigns.event
+
+    case Events.rsvp(socket.assigns.current_scope, event, parse_rsvp_state(state)) do
+      {:ok, rsvp} ->
+        {:noreply,
+         socket
+         |> assign(:rsvp_state, rsvp.state)
+         |> assign(:rsvp_totals, Events.rsvp_totals(event))}
+
+      {:error, :rsvps_closed} ->
+        {:noreply,
+         socket
+         |> assign(:rsvps_open?, false)
+         |> assign(:rsvp_totals, Events.rsvp_totals(event))
+         |> put_flash(:error, "RSVPs have closed for this Event.")}
+    end
+  end
+
+  @impl true
+  def handle_info(:check_rsvps_open, socket) do
+    event = Events.get_event!(socket.assigns.current_scope, socket.assigns.event.id)
+
+    {:noreply,
+     socket
+     |> assign(:event, event)
+     |> assign(:rsvps_open?, Events.rsvps_open?(event, DateTime.utc_now()))
+     |> schedule_rsvp_check()}
+  end
+
+  defp parse_rsvp_state("going"), do: :going
+  defp parse_rsvp_state("maybe"), do: :maybe
+  defp parse_rsvp_state("not_going"), do: :not_going
 
   @impl true
   def render(assigns) do
@@ -87,6 +136,12 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
           </p>
         </article>
         <aside class="flex min-w-0 flex-[1_1_18rem] flex-col gap-5">
+          <.rsvp_panel
+            open?={@rsvps_open?}
+            signed_in?={@current_scope != nil}
+            state={@rsvp_state}
+            totals={@rsvp_totals}
+          />
           <div id="event-venue" class="card card-border border-base-300 bg-white">
             <div class="card-body gap-2">
               <h2 class="card-title text-lg">{@event.venue.name}</h2>

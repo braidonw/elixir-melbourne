@@ -1,9 +1,10 @@
 defmodule ElixirMelbourne.EventsFixtures do
   @moduledoc """
-  Test helpers for creating Venues, Events and Talks.
+  Test helpers for creating Venues, Events, Talks and RSVPs.
   """
 
   alias ElixirMelbourne.Events.Event
+  alias ElixirMelbourne.Events.Rsvp
   alias ElixirMelbourne.Events.Speaker
   alias ElixirMelbourne.Events.Talk
   alias ElixirMelbourne.Events.Venue
@@ -20,13 +21,15 @@ defmodule ElixirMelbourne.EventsFixtures do
   end
 
   def event_fixture(attrs \\ %{}) do
+    starts_at = DateTime.add(DateTime.utc_now(:second), 7, :day)
+
     attrs =
       attrs
       |> Enum.into(%{
         title: "Event #{System.unique_integer([:positive])}",
         description: "An evening of Elixir.",
-        starts_at: ~U[2026-11-18 07:00:00Z],
-        ends_at: ~U[2026-11-18 10:00:00Z],
+        starts_at: starts_at,
+        ends_at: DateTime.add(starts_at, 3, :hour),
         state: :draft
       })
       |> Map.put_new_lazy(:venue_id, fn -> venue_fixture().id end)
@@ -45,5 +48,9 @@ defmodule ElixirMelbourne.EventsFixtures do
       })
 
     Talk |> struct!(attrs) |> Repo.insert!()
+  end
+
+  def rsvp_fixture(event, member, state) do
+    Repo.insert!(%Rsvp{event_id: event.id, member_id: member.id, state: state})
   end
 end

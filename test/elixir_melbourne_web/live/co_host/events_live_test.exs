@@ -230,14 +230,22 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
     end
 
     test "lists Events newest first with their state", %{conn: conn} do
+      now = DateTime.utc_now(:second)
+
       draft =
         event_fixture(%{
           title: "Later draft",
-          starts_at: ~U[2026-12-10 07:00:00Z],
-          ends_at: ~U[2026-12-10 09:00:00Z]
+          starts_at: DateTime.add(now, 30, :day),
+          ends_at: DateTime.add(now, 30, :day) |> DateTime.add(2, :hour)
         })
 
-      published = event_fixture(%{title: "Earlier event", state: :published})
+      published =
+        event_fixture(%{
+          title: "Earlier event",
+          state: :published,
+          starts_at: DateTime.add(now, 7, :day),
+          ends_at: DateTime.add(now, 7, :day) |> DateTime.add(2, :hour)
+        })
 
       {:ok, view, _html} = live(conn, ~p"/co-host/events")
 
