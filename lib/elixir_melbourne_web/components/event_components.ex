@@ -134,6 +134,8 @@ defmodule ElixirMelbourneWeb.EventComponents do
   attr :signed_in?, :boolean, required: true
   attr :state, :atom, values: [nil, :going, :maybe, :not_going], required: true
   attr :totals, :map, required: true
+  attr :event_id, :integer, default: nil
+  attr :preview, :list, default: nil, doc: "Going Visible Members, or nil to show no preview"
   attr :class, :any, default: nil
 
   def rsvp_panel(assigns) do
@@ -190,6 +192,20 @@ defmodule ElixirMelbourneWeb.EventComponents do
         <p id="rsvp-totals" class="border-t border-primary-content/30 pt-4">
           {@totals.going} going, {@totals.maybe} maybe
         </p>
+        <div :if={@preview} id="attendee-preview" class="flex flex-col gap-2">
+          <p :if={@preview == []} class="text-sm">No one yet.</p>
+          <ul :if={@preview != []} class="flex flex-col gap-1">
+            <li :for={member <- @preview} id={"preview-attendee-#{member.id}"}>
+              {member.display_name}
+            </li>
+          </ul>
+          <.link
+            navigate={~p"/events/#{@event_id}" <> "#attendee-list"}
+            class="inline-flex min-h-11 items-center font-semibold underline"
+          >
+            See who is coming
+          </.link>
+        </div>
       </div>
     </section>
     """
