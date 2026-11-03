@@ -466,6 +466,31 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
       assert has_element?(talk_view, "#talk-title", "Still happening in spirit")
     end
 
+    test "a Published Event offers Add to calendar", %{conn: conn} do
+      event = upcoming()
+
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+
+      assert has_element?(view, ~s(#add-to-calendar[href="/events/#{event.id}/calendar.ics"]))
+    end
+
+    test "a Cancelled Event does not offer Add to calendar", %{conn: conn} do
+      event = upcoming(%{state: :cancelled})
+
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+
+      refute has_element?(view, "#add-to-calendar")
+    end
+
+    test "a Co-host's Draft view does not offer Add to calendar", %{conn: conn} do
+      draft = event_fixture()
+      conn = log_in_member(conn, member_fixture(%{co_host: true}))
+
+      {:ok, view, _html} = live(conn, ~p"/events/#{draft.id}")
+
+      refute has_element?(view, "#add-to-calendar")
+    end
+
     test "a Published Event has no cancelled notice", %{conn: conn} do
       event = upcoming()
 
