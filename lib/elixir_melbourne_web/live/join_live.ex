@@ -32,7 +32,7 @@ defmodule ElixirMelbourneWeb.JoinLive do
           id="join-qr"
           role="img"
           aria-label={"QR code for #{@home_url}"}
-          class="card aspect-square w-[min(100%,52vh)] bg-white p-4 shadow-sm sm:p-6"
+          class="card aspect-square w-[min(100%,max(16rem,calc(100vh-28rem)))] bg-white p-4 shadow-sm sm:p-6"
         >
           {Phoenix.HTML.raw(@qr_svg)}
         </div>
