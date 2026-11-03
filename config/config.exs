@@ -20,6 +20,8 @@ config :elixir_melbourne, :scopes,
     test_setup_helper: :register_and_log_in_member
   ]
 
+config :elixir, :time_zone_database, Tz.TimeZoneDatabase
+
 config :elixir_melbourne, :github_client, ElixirMelbourne.GitHub.Client
 
 config :elixir_melbourne,
