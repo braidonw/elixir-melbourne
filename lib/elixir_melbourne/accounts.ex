@@ -130,6 +130,29 @@ defmodule ElixirMelbourne.Accounts do
     )
   end
 
+  @doc """
+  Searches confirmed Members by part of their display name, ignoring case.
+
+  Returns at most 8, by display name. A blank query returns none.
+  """
+  @spec search_members(String.t()) :: [%{id: integer(), display_name: String.t()}]
+  def search_members(query) when is_binary(query) do
+    case query |> String.trim() |> String.slice(0, 80) do
+      "" ->
+        []
+
+      term ->
+        Repo.all(
+          from m in Member,
+            where: not is_nil(m.confirmed_at),
+            where: like(m.display_name, ^"%#{term}%"),
+            order_by: [fragment("? COLLATE NOCASE", m.display_name), m.id],
+            limit: 8,
+            select: %{id: m.id, display_name: m.display_name}
+        )
+    end
+  end
+
   @type directory_status :: :hiring | :looking_for_work | :happy_to_mentor | :open_to_speaking
   @type directory_member :: %{
           id: integer(),

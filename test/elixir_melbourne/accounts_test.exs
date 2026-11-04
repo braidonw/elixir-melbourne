@@ -608,6 +608,44 @@ defmodule ElixirMelbourne.AccountsTest do
     end
   end
 
+  describe "search_members/1" do
+    test "matches part of a display name ignoring case" do
+      ada = member_fixture(%{display_name: "Ada Lovelace"})
+      member_fixture(%{display_name: "Grace Hopper"})
+
+      assert [%{id: id}] = Accounts.search_members("LOVE")
+      assert id == ada.id
+    end
+
+    test "excludes unconfirmed Members and Former Members" do
+      member_fixture(%{display_name: "Ada Unconfirmed", confirmed_at: nil})
+      former = member_fixture(%{display_name: "Ada Former"})
+      {:ok, _} = Accounts.leave(Scope.for_member(former))
+
+      assert Accounts.search_members("Ada") == []
+      assert Accounts.search_members("Former") == []
+    end
+
+    test "returns at most 8 in display name order, with only the id and display name" do
+      for n <- 1..10,
+          do: member_fixture(%{display_name: "Sam #{String.pad_leading("#{n}", 2, "0")}"})
+
+      results = Accounts.search_members("sam")
+
+      assert Enum.map(results, & &1.display_name) ==
+               for(n <- 1..8, do: "Sam #{String.pad_leading("#{n}", 2, "0")}")
+
+      assert results |> hd() |> Map.keys() |> Enum.sort() == [:display_name, :id]
+    end
+
+    test "returns nothing for a blank query" do
+      member_fixture(%{display_name: "Ada"})
+
+      assert Accounts.search_members("") == []
+      assert Accounts.search_members("   ") == []
+    end
+  end
+
   describe "grant_co_host/2" do
     test "a Co-host grants the flag to a Member" do
       actor = Scope.for_member(member_fixture(%{co_host: true}))
