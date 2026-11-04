@@ -71,12 +71,7 @@ defmodule ElixirMelbourne.Events do
   @spec get_event!(Scope.t() | nil, integer() | String.t()) :: Event.t()
   def get_event!(scope, id) do
     query = from e in Event, where: e.id == ^id, preload: :venue
-
-    if Scope.co_host?(scope) do
-      Repo.one!(query)
-    else
-      Repo.one!(from e in query, where: e.state != :draft)
-    end
+    query |> visible_to(scope) |> Repo.one!()
   end
 
   @doc """
@@ -87,12 +82,11 @@ defmodule ElixirMelbourne.Events do
   @spec get_event_by_slug!(Scope.t() | nil, String.t()) :: Event.t()
   def get_event_by_slug!(scope, slug) do
     query = from e in Event, where: e.slug == ^slug, preload: :venue
+    query |> visible_to(scope) |> Repo.one!()
+  end
 
-    if Scope.co_host?(scope) do
-      Repo.one!(query)
-    else
-      Repo.one!(from e in query, where: e.state != :draft)
-    end
+  defp visible_to(query, scope) do
+    if Scope.co_host?(scope), do: query, else: from(e in query, where: e.state != :draft)
   end
 
   @doc """
@@ -181,17 +175,14 @@ defmodule ElixirMelbourne.Events do
 
   defp maybe_put_generated_slug(%Changeset{valid?: false} = changeset), do: changeset
 
+  defp slugs_starting_with(base) do
+    from e in Event, where: e.slug == ^base or like(e.slug, ^"#{base}-%"), select: e.slug
+  end
+
   defp generate_slug(%NaiveDateTime{} = starts_at_local) do
     base = starts_at_local |> Calendar.strftime("%b-%Y") |> String.downcase()
 
-    taken =
-      MapSet.new(
-        Repo.all(
-          from e in Event,
-            where: e.slug == ^base or like(e.slug, ^"#{base}-%"),
-            select: e.slug
-        )
-      )
+    taken = MapSet.new(Repo.all(slugs_starting_with(base)))
 
     suffixed = Stream.map(Stream.iterate(2, &(&1 + 1)), &"#{base}-#{&1}")
     Enum.find(Stream.concat([base], suffixed), &(&1 not in taken))
@@ -199,9 +190,10 @@ defmodule ElixirMelbourne.Events do
 
   @spec update_event(Scope.t(), Event.t(), map()) ::
           {:ok, Event.t()} | {:error, Changeset.t() | :not_co_host}
-  def update_event(%Scope{} = actor, %Event{} = event, attrs) do
+  def update_event(%Scope{} = actor, %Event{id: id}, attrs) do
     as_co_host(actor, fn ->
-      changeset = event |> Event.changeset(attrs) |> validate_venue_exists()
+      stored = Event |> Repo.get!(id) |> Repo.preload(:venue)
+      changeset = stored |> Event.changeset(attrs) |> validate_venue_exists()
 
       with {:ok, updated} <- Repo.update(changeset) do
         maybe_enqueue_changed!(changeset, updated)

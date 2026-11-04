@@ -539,12 +539,11 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
     end
 
     test "renders by slug", %{conn: conn} do
-      event = upcoming(%{title: "November meetup", slug: "nov-2026"})
+      upcoming(%{title: "November meetup", slug: "nov-2026"})
 
       {:ok, view, _html} = live(conn, ~p"/events/nov-2026")
 
       assert has_element?(view, "#event-title", "November meetup")
-      assert event.slug == "nov-2026"
     end
 
     test "an id redirects to the slug URL", %{conn: conn} do

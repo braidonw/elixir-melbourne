@@ -717,6 +717,15 @@ defmodule ElixirMelbourne.EventsTest do
       assert Repo.get!(Event, event.id).slug == "fixed"
     end
 
+    test "a stale Draft cannot rename the slug after it is Published", %{co_host: co_host} do
+      draft = event_fixture(%{slug: "draft-night"})
+      assert {:ok, _} = Events.publish_event(co_host, draft)
+
+      assert {:ok, updated} = Events.update_event(co_host, draft, %{"slug" => "changed"})
+      assert updated.slug == "draft-night"
+      assert Repo.get!(Event, draft.id).slug == "draft-night"
+    end
+
     test "editing the date does not change the slug", %{co_host: co_host} do
       assert {:ok, event} = create_with(co_host, %{})
       assert event.slug == "nov-2026"

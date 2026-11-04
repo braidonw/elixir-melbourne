@@ -87,8 +87,9 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Form do
     |> push_navigate(to: ~p"/co-host/events/#{event.id}")
   end
 
-  defp slug_hint(%Event{state: state}, _field) when state != :draft do
-    "Fixed once the Event is published, because links to it are already out."
+  defp slug_hint(%Event{state: state}, %Phoenix.HTML.FormField{value: value})
+       when state != :draft do
+    "Fixed once the Event is published, because links to it are already out. Page address: /events/#{value}"
   end
 
   defp slug_hint(%Event{}, %Phoenix.HTML.FormField{value: value}) when value in [nil, ""] do

@@ -265,6 +265,7 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
       {:ok, view, _html} = live(conn, ~p"/co-host/events/#{published.id}/edit")
       assert has_element?(view, "#event_slug[readonly]")
       assert has_element?(view, "#slug-hint", "Fixed once the Event is published")
+      assert has_element?(view, "#slug-hint", "/events/live-night")
     end
 
     test "a bad slug shows an error", %{conn: conn} do
