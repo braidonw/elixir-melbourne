@@ -18,6 +18,7 @@ defmodule ElixirMelbourne.Accounts do
   @magic_link_validity_in_minutes 15
   @sign_in_emails_per_hour 50
   @sign_in_emails_per_member_per_hour 3
+  @unsubscribe_salt "unsubscribe"
 
   @type github_identity :: ElixirMelbourne.GitHub.identity()
   @type github_prefill :: %{
@@ -130,6 +131,31 @@ defmodule ElixirMelbourne.Accounts do
   @spec get_member!(integer() | String.t()) :: Member.t()
   def get_member!(id), do: Repo.get!(Member, id)
 
+  @doc """
+  Lists the ids of the confirmed Members with Announcements on, in Member order.
+  """
+  @spec list_announcement_member_ids() :: [integer()]
+  def list_announcement_member_ids do
+    Repo.all(
+      from m in Member,
+        where: not is_nil(m.confirmed_at) and m.announcements,
+        order_by: m.id,
+        select: m.id
+    )
+  end
+
+  @doc """
+  Lists those of the given Members who are still confirmed and have Announcements on, in Member order.
+  """
+  @spec list_announcement_recipients([integer()]) :: [Member.t()]
+  def list_announcement_recipients(member_ids) do
+    Repo.all(
+      from m in Member,
+        where: m.id in ^member_ids and not is_nil(m.confirmed_at) and m.announcements,
+        order_by: m.id
+    )
+  end
+
   ## Profile
 
   @spec change_profile(Member.t(), map()) :: Changeset.t()
@@ -146,6 +172,70 @@ defmodule ElixirMelbourne.Accounts do
     |> Repo.get!(id)
     |> Member.profile_changeset(attrs)
     |> Repo.update()
+  end
+
+  @doc """
+  Updates the signed-in Member's own Announcement and Reminder preferences, loading the Member fresh from the database.
+  """
+  @spec update_email_preferences(Scope.t(), map()) :: {:ok, Member.t()} | {:error, Changeset.t()}
+  def update_email_preferences(%Scope{member: %Member{id: id}}, attrs) do
+    Member
+    |> Repo.get!(id)
+    |> Member.email_preferences_changeset(attrs)
+    |> Repo.update()
+  end
+
+  @spec change_email_preferences(Member.t(), map()) :: Changeset.t()
+  def change_email_preferences(%Member{} = member, attrs \\ %{}) do
+    Member.email_preferences_changeset(member, attrs)
+  end
+
+  ## Unsubscribe
+
+  @doc """
+  Signs a token for the one-click unsubscribe link of an Announcement or Reminder.
+
+  The token carries the Member and the kind of email and never expires. Rotating the secret key base invalidates every token.
+  """
+  @spec unsubscribe_token(Member.t(), :announcements | :reminders) :: String.t()
+  def unsubscribe_token(%Member{id: id}, kind) when kind in [:announcements, :reminders] do
+    Phoenix.Token.sign(
+      ElixirMelbourneWeb.Endpoint,
+      @unsubscribe_salt,
+      %{"member_id" => id, "email" => Atom.to_string(kind)}
+    )
+  end
+
+  @doc """
+  Switches off the kind of email an unsubscribe token names, for the Member it names.
+
+  Needs no sign-in. A token that is forged, malformed or for a Member who no longer exists is invalid.
+  """
+  @spec unsubscribe(term()) ::
+          {:ok, Member.t(), :announcements | :reminders} | {:error, :invalid}
+  def unsubscribe(token) do
+    case Phoenix.Token.verify(ElixirMelbourneWeb.Endpoint, @unsubscribe_salt, token,
+           max_age: :infinity
+         ) do
+      {:ok, %{"member_id" => id, "email" => "announcements"}} ->
+        switch_off(id, :announcements)
+
+      {:ok, %{"member_id" => id, "email" => "reminders"}} ->
+        switch_off(id, :reminders)
+
+      {:error, _reason} ->
+        {:error, :invalid}
+    end
+  end
+
+  defp switch_off(member_id, kind) do
+    case Repo.get(Member, member_id) do
+      %Member{} = member ->
+        {:ok, member |> Changeset.change([{kind, false}]) |> Repo.update!(), kind}
+
+      nil ->
+        {:error, :invalid}
+    end
   end
 
   ## Co-hosts

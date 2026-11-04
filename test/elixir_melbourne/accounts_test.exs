@@ -785,4 +785,96 @@ defmodule ElixirMelbourne.AccountsTest do
       assert saved.github_id == nil
     end
   end
+
+  describe "email preferences" do
+    setup do
+      member = member_fixture()
+      %{member: member, scope: Scope.for_member(member)}
+    end
+
+    test "switches Announcements and Reminders off and on separately", %{
+      member: member,
+      scope: scope
+    } do
+      assert {:ok, _} = Accounts.update_email_preferences(scope, %{"announcements" => "false"})
+      saved = Accounts.get_member!(member.id)
+      refute saved.announcements
+      assert saved.reminders
+
+      assert {:ok, _} =
+               Accounts.update_email_preferences(scope, %{
+                 "announcements" => "true",
+                 "reminders" => "false"
+               })
+
+      saved = Accounts.get_member!(member.id)
+      assert saved.announcements
+      refute saved.reminders
+    end
+
+    test "ignores every other field", %{member: member, scope: scope} do
+      attrs = %{"co_host" => "true", "email" => "attacker@example.com", "display_name" => "X"}
+
+      assert {:ok, _} = Accounts.update_email_preferences(scope, attrs)
+
+      saved = Accounts.get_member!(member.id)
+      refute saved.co_host
+      assert saved.email == member.email
+      assert saved.display_name == member.display_name
+    end
+  end
+
+  describe "unsubscribe/1" do
+    test "switches off only the named email for only the named Member" do
+      member = member_fixture()
+      other = member_fixture()
+
+      token = Accounts.unsubscribe_token(member, :reminders)
+
+      assert {:ok, %Member{id: id, reminders: false}, :reminders} = Accounts.unsubscribe(token)
+      assert id == member.id
+      assert %{announcements: true, reminders: false} = Accounts.get_member!(member.id)
+      assert %{announcements: true, reminders: true} = Accounts.get_member!(other.id)
+
+      token = Accounts.unsubscribe_token(member, :announcements)
+      assert {:ok, _, :announcements} = Accounts.unsubscribe(token)
+      assert %{announcements: false} = Accounts.get_member!(member.id)
+    end
+
+    test "works again after switching back on, and never expires" do
+      member = member_fixture()
+      token = Accounts.unsubscribe_token(member, :announcements)
+      assert {:ok, _, :announcements} = Accounts.unsubscribe(token)
+
+      member |> Ecto.Changeset.change(announcements: true) |> Repo.update!()
+
+      assert {:ok, _, :announcements} = Accounts.unsubscribe(token)
+      assert %{announcements: false} = Accounts.get_member!(member.id)
+    end
+
+    test "refuses forged, malformed and missing tokens" do
+      member = member_fixture()
+      token = Accounts.unsubscribe_token(member, :announcements)
+
+      assert {:error, :invalid} = Accounts.unsubscribe(token <> "x")
+      assert {:error, :invalid} = Accounts.unsubscribe("nonsense")
+      assert {:error, :invalid} = Accounts.unsubscribe(nil)
+      assert {:error, :invalid} = Accounts.unsubscribe(["a"])
+      assert %{announcements: true} = Accounts.get_member!(member.id)
+    end
+
+    test "refuses a token for a Member who no longer exists" do
+      member = member_fixture()
+      token = Accounts.unsubscribe_token(member, :announcements)
+      Repo.delete!(member)
+
+      assert {:error, :invalid} = Accounts.unsubscribe(token)
+    end
+
+    test "refuses a token signed for another purpose" do
+      token = Phoenix.Token.sign(ElixirMelbourneWeb.Endpoint, "other", %{"member_id" => 1})
+
+      assert {:error, :invalid} = Accounts.unsubscribe(token)
+    end
+  end
 end

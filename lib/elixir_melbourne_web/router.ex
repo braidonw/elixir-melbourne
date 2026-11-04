@@ -19,6 +19,10 @@ defmodule ElixirMelbourneWeb.Router do
   end
 
   scope "/", ElixirMelbourneWeb do
+    post "/unsubscribe", UnsubscribeController, :create
+  end
+
+  scope "/", ElixirMelbourneWeb do
     pipe_through :browser
 
     live_session :default, on_mount: [{ElixirMelbourneWeb.MemberAuth, :mount_current_scope}] do
@@ -32,6 +36,7 @@ defmodule ElixirMelbourneWeb.Router do
       live "/calendar", CalendarLive
       live "/sign-in/link", MagicLinkLive
       live "/sign-up/github", GitHubSignUpLive
+      live "/unsubscribe", UnsubscribeLive
     end
 
     live_session :guest,

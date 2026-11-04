@@ -65,6 +65,57 @@ defmodule ElixirMelbourneWeb.ProfileLiveTest do
       assert Accounts.get_member!(member.id).display_name == member.display_name
     end
 
+    test "switches Announcements and Reminders off and on separately", %{
+      conn: conn,
+      member: member
+    } do
+      {:ok, view, _html} = live(conn, ~p"/profile")
+
+      assert has_element?(view, "#email-preferences label", "Announcements of new Events")
+
+      assert has_element?(
+               view,
+               "#email-preferences label",
+               "Reminders the day before an Event I'm going to"
+             )
+
+      view
+      |> form("#email-preferences", email_preferences: %{announcements: "false"})
+      |> render_submit()
+
+      assert has_element?(view, "#flash-info", "Email preferences saved.")
+      assert %{announcements: false, reminders: true} = Accounts.get_member!(member.id)
+
+      view
+      |> form("#email-preferences",
+        email_preferences: %{announcements: "true", reminders: "false"}
+      )
+      |> render_submit()
+
+      assert %{announcements: true, reminders: false} = Accounts.get_member!(member.id)
+    end
+
+    test "saving email preferences leaves the profile alone", %{conn: conn, member: member} do
+      {:ok, view, _html} = live(conn, ~p"/profile")
+
+      view
+      |> form("#email-preferences", email_preferences: %{reminders: "false"})
+      |> render_submit()
+
+      saved = Accounts.get_member!(member.id)
+      assert saved.display_name == member.display_name
+      refute saved.visible
+    end
+
+    test "saving the profile leaves the email preferences alone", %{conn: conn, member: member} do
+      {:ok, view, _html} = live(conn, ~p"/profile")
+
+      view |> form("#profile-form", member: %{role: "Engineer"}) |> render_submit()
+
+      assert %{announcements: true, reminders: true, role: "Engineer"} =
+               Accounts.get_member!(member.id)
+    end
+
     test "the header links to the profile", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/")
 
