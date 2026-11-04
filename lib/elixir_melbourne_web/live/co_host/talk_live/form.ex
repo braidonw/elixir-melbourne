@@ -9,19 +9,22 @@ defmodule ElixirMelbourneWeb.CoHost.TalkLive.Form do
 
   @impl true
   def mount(params, _session, socket) do
-    member_options = for member <- Accounts.list_members(), do: {member.display_name, member.id}
-
     {:ok,
      socket
-     |> assign(:member_options, member_options)
+     |> assign(:speaker_search, nil)
      |> assign(:length_options, Talk.length_options())
      |> apply_action(socket.assigns.live_action, params)}
   end
 
   defp apply_action(socket, :edit, %{"id" => id}) do
     talk = Events.get_talk!(socket.assigns.current_scope, id)
+    talk = %{talk | speakers: Enum.map(talk.speakers, &%{&1 | kind: Speaker.kind(&1)})}
+
+    chosen_members =
+      for %{member: %{id: id, display_name: name}} <- talk.speakers, into: %{}, do: {id, name}
 
     socket
+    |> assign(:chosen_members, chosen_members)
     |> assign(:page_title, "Edit Talk")
     |> assign(:event, talk.event)
     |> assign(:talk, talk)
@@ -30,9 +33,10 @@ defmodule ElixirMelbourneWeb.CoHost.TalkLive.Form do
 
   defp apply_action(socket, :new, %{"event_id" => event_id}) do
     event = Events.get_event!(socket.assigns.current_scope, event_id)
-    talk = %Talk{event_id: event.id, speakers: [%Speaker{}]}
+    talk = %Talk{event_id: event.id, speakers: [%Speaker{kind: :member}]}
 
     socket
+    |> assign(:chosen_members, %{})
     |> assign(:page_title, "Add Talk")
     |> assign(:event, event)
     |> assign(:talk, talk)
@@ -42,7 +46,32 @@ defmodule ElixirMelbourneWeb.CoHost.TalkLive.Form do
   @impl true
   def handle_event("validate", %{"talk" => talk_params}, socket) do
     changeset = Events.change_talk(socket.assigns.talk, talk_params)
-    {:noreply, assign(socket, form: to_form(changeset, action: :validate))}
+
+    {:noreply,
+     socket
+     |> assign(:speaker_search, nil)
+     |> assign(:form, to_form(changeset, action: :validate))}
+  end
+
+  def handle_event(
+        "search_member",
+        %{"_target" => ["talk", "speakers", index, "member_query"]} = params,
+        socket
+      ) do
+    query = get_in(params, ["talk", "speakers", index, "member_query"])
+
+    if String.trim(query) == "" do
+      {:noreply, assign(socket, :speaker_search, nil)}
+    else
+      results = Accounts.search_members(query)
+      found = Map.new(results, &{&1.id, &1.display_name})
+
+      {:noreply,
+       assign(socket,
+         chosen_members: Map.merge(socket.assigns.chosen_members, found),
+         speaker_search: {index, results}
+       )}
+    end
   end
 
   def handle_event("save", %{"talk" => talk_params}, socket) do
@@ -85,6 +114,12 @@ defmodule ElixirMelbourneWeb.CoHost.TalkLive.Form do
     |> push_navigate(to: ~p"/co-host/events/#{socket.assigns.event.id}")
   end
 
+  defp search_results({index, results}, speaker_index) do
+    if index == to_string(speaker_index), do: results
+  end
+
+  defp search_results(nil, _speaker_index), do: nil
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -125,15 +160,101 @@ defmodule ElixirMelbourneWeb.CoHost.TalkLive.Form do
               >
                 <div class="card-body gap-0 p-5">
                   <input type="hidden" name="talk[speakers_sort][]" value={speaker.index} />
-                  <.input
-                    field={speaker[:member_id]}
-                    type="select"
-                    label="Member"
-                    prompt="Guest (not a Member)"
-                    options={@member_options}
-                  />
-                  <.input field={speaker[:name]} type="text" label="Guest name" />
-                  <.input field={speaker[:link_url]} type="url" label="Guest link (https, optional)" />
+                  <% kind = to_string(speaker[:kind].value) %>
+                  <% member_id = Ecto.Changeset.get_field(speaker.source, :member_id) %>
+                  <div class="join mb-3 self-start">
+                    <input
+                      :for={{value, label} <- [{"member", "Member"}, {"guest", "Guest"}]}
+                      id={"speaker-kind-#{speaker.index}-#{value}"}
+                      type="radio"
+                      name={speaker[:kind].name}
+                      value={value}
+                      checked={kind == value}
+                      aria-label={label}
+                      class="btn join-item"
+                    />
+                  </div>
+                  <div :if={kind == "member"} class="flex flex-col gap-2">
+                    <input type="hidden" name={speaker[:member_id].name} value={member_id} />
+                    <div :if={member_id} class="flex items-center gap-3">
+                      <span id={"speaker-chosen-#{speaker.index}"} class="font-medium">
+                        {Map.fetch!(@chosen_members, member_id)}
+                      </span>
+                      <button
+                        id={"speaker-clear-#{speaker.index}"}
+                        type="button"
+                        name={speaker[:member_id].name}
+                        value=""
+                        phx-click={JS.dispatch("change")}
+                        class="btn btn-ghost btn-sm"
+                      >
+                        Change
+                      </button>
+                    </div>
+                    <div :if={is_nil(member_id)} class="flex flex-col gap-2">
+                      <label for={"speaker-search-#{speaker.index}"} class="font-semibold">
+                        Find a Member
+                      </label>
+                      <input
+                        id={"speaker-search-#{speaker.index}"}
+                        type="text"
+                        name={speaker[:member_query].name}
+                        value={speaker[:member_query].value}
+                        maxlength="80"
+                        autocomplete="off"
+                        placeholder="Start typing a name"
+                        phx-change="search_member"
+                        phx-debounce="300"
+                        class="input w-full"
+                      />
+                      <ul
+                        :if={results = search_results(@speaker_search, speaker.index)}
+                        id={"speaker-results-#{speaker.index}"}
+                        class="menu menu-sm w-full rounded-box bg-base-200 p-1"
+                      >
+                        <li
+                          :for={result <- results}
+                          id={"speaker-result-#{speaker.index}-#{result.id}"}
+                        >
+                          <button
+                            type="button"
+                            name={speaker[:member_id].name}
+                            value={result.id}
+                            phx-click={JS.dispatch("change")}
+                          >
+                            {result.display_name}
+                          </button>
+                        </li>
+                        <li
+                          :if={results == []}
+                          id={"speaker-no-results-#{speaker.index}"}
+                          class="px-3 py-2"
+                        >
+                          No Members found
+                        </li>
+                      </ul>
+                    </div>
+                    <p
+                      :for={
+                        msg <-
+                          if(@form.action != :validate,
+                            do: Enum.map(speaker[:member_id].errors, &translate_error/1),
+                            else: []
+                          )
+                      }
+                      class="text-error"
+                    >
+                      {msg}
+                    </p>
+                  </div>
+                  <div :if={kind == "guest"}>
+                    <.input field={speaker[:name]} type="text" label="Guest name" />
+                    <.input
+                      field={speaker[:link_url]}
+                      type="url"
+                      label="Guest link (https, optional)"
+                    />
+                  </div>
                   <button
                     id={"remove-speaker-#{speaker.index}"}
                     type="button"
