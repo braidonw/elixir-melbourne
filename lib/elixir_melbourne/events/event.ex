@@ -8,6 +8,7 @@ defmodule ElixirMelbourne.Events.Event do
 
   schema "events" do
     field :title, :string
+    field :slug, :string
     field :description, :string
     field :starts_at, :utc_datetime
     field :ends_at, :utc_datetime
@@ -29,6 +30,8 @@ defmodule ElixirMelbourne.Events.Event do
 
   Times are entered as Melbourne wall-clock time in `starts_at_local` and
   `ends_at_local`, and stored as UTC. `state` and `published_at` are never cast.
+
+  The slug is cast only while the Event is a Draft, because links to a Published Event are already out.
   """
   def changeset(event, attrs) do
     event
@@ -39,7 +42,7 @@ defmodule ElixirMelbourne.Events.Event do
       :stream_url,
       :venue_id,
       :starts_at_local,
-      :ends_at_local
+      :ends_at_local | slug_field(event)
     ])
     |> validate_required([:title, :description, :venue_id, :starts_at_local, :ends_at_local])
     |> validate_length(:title, max: 120)
@@ -49,7 +52,28 @@ defmodule ElixirMelbourne.Events.Event do
     |> put_utc_time(:starts_at, :starts_at_local)
     |> put_utc_time(:ends_at, :ends_at_local)
     |> validate_end_after_start()
+    |> validate_slug(event)
   end
+
+  defp slug_field(%__MODULE__{state: :draft}), do: [:slug]
+  defp slug_field(%__MODULE__{state: state}) when state in [:published, :cancelled], do: []
+
+  defp validate_slug(changeset, event) do
+    changeset
+    |> validate_length(:slug, max: 60)
+    |> validate_format(:slug, ~r/\A[a-z0-9]+(-[a-z0-9]+)*\z/,
+      message: "use lowercase letters, numbers and single hyphens"
+    )
+    |> validate_format(:slug, ~r/[a-z]/, message: "must contain a letter")
+    |> unique_constraint(:slug)
+    |> require_persisted_slug(event)
+  end
+
+  defp require_persisted_slug(changeset, %__MODULE__{__meta__: %{state: :loaded}}) do
+    validate_required(changeset, [:slug])
+  end
+
+  defp require_persisted_slug(changeset, %__MODULE__{__meta__: %{state: :built}}), do: changeset
 
   defp prefill_local_times(%__MODULE__{} = event) do
     %{

@@ -27,6 +27,7 @@ defmodule ElixirMelbourne.EventsFixtures do
       attrs
       |> Enum.into(%{
         title: "Event #{System.unique_integer([:positive])}",
+        slug: "event-#{System.unique_integer([:positive])}",
         description: "An evening of Elixir.",
         starts_at: starts_at,
         ends_at: DateTime.add(starts_at, 3, :hour),

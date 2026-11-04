@@ -638,6 +638,103 @@ defmodule ElixirMelbourne.EventsTest do
     end
   end
 
+  describe "event slugs" do
+    defp create_with(co_host, overrides) do
+      Events.create_event(co_host, event_attrs(venue_fixture(), overrides))
+    end
+
+    test "are generated from the Melbourne start month, with a suffix when taken", %{
+      co_host: co_host
+    } do
+      assert {:ok, %Event{slug: "nov-2026"}} = create_with(co_host, %{})
+      assert {:ok, %Event{slug: "nov-2026-2"}} = create_with(co_host, %{})
+      assert {:ok, %Event{slug: "nov-2026-3"}} = create_with(co_host, %{})
+    end
+
+    test "use the Melbourne month, not the UTC one", %{co_host: co_host} do
+      attrs = %{"starts_at_local" => "2026-12-01T10:30", "ends_at_local" => "2026-12-01T12:00"}
+
+      assert {:ok, %Event{slug: "dec-2026", starts_at: ~U[2026-11-30 23:30:00Z]}} =
+               create_with(co_host, attrs)
+    end
+
+    test "a blank slug is generated, not an error", %{co_host: co_host} do
+      assert {:ok, %Event{slug: "nov-2026"}} = create_with(co_host, %{"slug" => ""})
+    end
+
+    test "a Co-host supplied slug is kept", %{co_host: co_host} do
+      assert {:ok, %Event{slug: "launch-night"}} =
+               create_with(co_host, %{"slug" => "launch-night"})
+    end
+
+    test "the new Event form shows no slug error while it is blank" do
+      changeset = Events.change_event(%Event{}, event_attrs(venue_fixture(), %{"slug" => ""}))
+
+      assert changeset.errors[:slug] == nil
+    end
+
+    test "an existing Event requires a slug", %{co_host: co_host} do
+      event = event_fixture()
+
+      assert {:error, changeset} = Events.update_event(co_host, event, %{"slug" => ""})
+      assert %{slug: ["can't be blank"]} = errors_on(changeset)
+    end
+
+    test "invalid slugs are refused", %{co_host: co_host} do
+      long = String.duplicate("a", 61)
+
+      for bad <- ["Nov-2026", "nov 2026", "12345", "-nov", "nov-", "nov--2026", "nov_2026", long] do
+        assert {:error, changeset} = create_with(co_host, %{"slug" => bad})
+        assert Map.has_key?(errors_on(changeset), :slug), "expected #{inspect(bad)} to be refused"
+      end
+    end
+
+    test "a slug of 60 characters is accepted", %{co_host: co_host} do
+      slug = String.duplicate("a", 60)
+
+      assert {:ok, %Event{slug: ^slug}} = create_with(co_host, %{"slug" => slug})
+    end
+
+    test "a taken slug is refused", %{co_host: co_host} do
+      assert {:ok, _} = create_with(co_host, %{"slug" => "launch-night"})
+
+      assert {:error, changeset} = create_with(co_host, %{"slug" => "launch-night"})
+      assert %{slug: ["has already been taken"]} = errors_on(changeset)
+    end
+
+    test "a Draft's slug can be changed", %{co_host: co_host} do
+      event = event_fixture()
+
+      assert {:ok, %Event{slug: "renamed"}} =
+               Events.update_event(co_host, event, %{"slug" => "renamed"})
+    end
+
+    test "a Published Event's slug cannot be changed", %{co_host: co_host} do
+      event = event_fixture(%{state: :published, slug: "fixed"})
+
+      assert {:ok, updated} = Events.update_event(co_host, event, %{"slug" => "changed"})
+      assert updated.slug == "fixed"
+      assert Repo.get!(Event, event.id).slug == "fixed"
+    end
+
+    test "editing the date does not change the slug", %{co_host: co_host} do
+      assert {:ok, event} = create_with(co_host, %{})
+      assert event.slug == "nov-2026"
+
+      assert {:ok, updated} =
+               Events.update_event(co_host, event, %{
+                 "starts_at_local" => "2026-12-09T18:00",
+                 "ends_at_local" => "2026-12-09T21:00"
+               })
+
+      assert updated.slug == "nov-2026"
+    end
+
+    test "duplicating leaves the slug blank" do
+      assert Events.duplicate_event(event_fixture()).slug == nil
+    end
+  end
+
   describe "reads" do
     test "list_events/0 returns every Event, newest start first, with its Venue" do
       older =
@@ -674,6 +771,30 @@ defmodule ElixirMelbourne.EventsTest do
 
     test "get_event!/2 raises for an unknown id", %{co_host: co_host} do
       assert_raise Ecto.NoResultsError, fn -> Events.get_event!(co_host, 999_999) end
+    end
+
+    test "get_event_by_slug!/2 hides a Draft from visitors and non-Co-hosts", %{
+      co_host: co_host,
+      member: member
+    } do
+      draft = event_fixture()
+
+      assert_raise Ecto.NoResultsError, fn -> Events.get_event_by_slug!(nil, draft.slug) end
+      assert_raise Ecto.NoResultsError, fn -> Events.get_event_by_slug!(member, draft.slug) end
+
+      assert %Event{id: id, venue: %Venue{}} = Events.get_event_by_slug!(co_host, draft.slug)
+      assert id == draft.id
+    end
+
+    test "get_event_by_slug!/2 returns a Published Event to everyone and raises for an unknown slug",
+         %{co_host: co_host, member: member} do
+      event = event_fixture(%{state: :published})
+
+      for scope <- [nil, member, co_host] do
+        assert %Event{venue: %Venue{}} = Events.get_event_by_slug!(scope, event.slug)
+      end
+
+      assert_raise Ecto.NoResultsError, fn -> Events.get_event_by_slug!(co_host, "nope") end
     end
   end
 
