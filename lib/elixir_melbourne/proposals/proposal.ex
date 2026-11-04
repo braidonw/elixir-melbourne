@@ -4,6 +4,7 @@ defmodule ElixirMelbourne.Proposals.Proposal do
   import Ecto.Changeset
 
   alias ElixirMelbourne.Accounts.Member
+  alias ElixirMelbourne.Events.Talk
 
   schema "proposals" do
     field :title, :string
@@ -11,12 +12,13 @@ defmodule ElixirMelbourne.Proposals.Proposal do
     field :length, Ecto.Enum, values: [:lightning, :full]
 
     field :state, Ecto.Enum,
-      values: [:submitted, :accepted, :declined, :withdrawn],
+      values: [:submitted, :accepted, :declined, :withdrawn, :scheduled],
       default: :submitted
 
     field :notes, :string
 
     belongs_to :member, Member
+    belongs_to :talk, Talk
 
     timestamps(type: :utc_datetime)
   end

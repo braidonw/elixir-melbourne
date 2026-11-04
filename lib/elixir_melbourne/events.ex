@@ -3,7 +3,7 @@ defmodule ElixirMelbourne.Events do
   Events, the Venues that host them, the Talks given at them, and Members' RSVPs.
 
   Writes take the acting scope and are refused unless that Member is a Co-host in
-  the database. A Draft Event, and its Talks, are visible only to Co-hosts.
+  the database. A Draft Event, and its Talks, are visible only to Co-hosts and, for a Talk, its linked Speakers.
   """
 
   import Ecto.Query, warn: false
@@ -16,6 +16,7 @@ defmodule ElixirMelbourne.Events do
   alias ElixirMelbourne.Events.Event
   alias ElixirMelbourne.Events.MelbourneTime
   alias ElixirMelbourne.Events.Rsvp
+  alias ElixirMelbourne.Events.Speaker
   alias ElixirMelbourne.Events.Talk
   alias ElixirMelbourne.Events.Venue
   alias ElixirMelbourne.Repo
@@ -173,6 +174,28 @@ defmodule ElixirMelbourne.Events do
   end
 
   @doc """
+  Whether a Proposal can be scheduled into an Event. A Draft or Published Event that has not ended can.
+  """
+  @spec schedulable?(Event.t(), DateTime.t()) :: boolean()
+  def schedulable?(%Event{} = event, %DateTime{} = now) do
+    event.state in [:draft, :published] and DateTime.compare(event.ends_at, now) == :gt
+  end
+
+  @doc """
+  Lists the Draft and Published Events that have not ended, earliest start first.
+  """
+  @spec list_schedulable_events(DateTime.t()) :: [Event.t()]
+  def list_schedulable_events(now \\ DateTime.utc_now()) do
+    now = DateTime.truncate(now, :second)
+
+    Repo.all(
+      from e in Event,
+        where: e.state in [:draft, :published] and e.ends_at > ^now,
+        order_by: [asc: e.starts_at, asc: e.id]
+    )
+  end
+
+  @doc """
   Moves a Draft Event to Published and records when.
 
   Queues one Announcement to every confirmed Member with Announcements on. Publishing happens once, so editing the Event never queues it again.
@@ -288,22 +311,41 @@ defmodule ElixirMelbourne.Events do
   ## Talks
 
   @doc """
-  Gets a Talk with its Event, Venue and Speakers. A Talk on a Draft Event is returned only to a Co-host.
+  Gets a Talk with its Event, Venue and Speakers.
+
+  A Co-host sees any Talk. A Member linked as a Speaker on the Talk sees it whatever its Event's state. Everyone else sees only Talks on Events that are not Drafts.
 
   Raises `Ecto.NoResultsError` when the Talk does not exist or is hidden from the scope.
   """
   @spec get_talk!(Scope.t() | nil, integer() | String.t()) :: Talk.t()
   def get_talk!(scope, id) do
-    query = from t in Talk, where: t.id == ^id, preload: [event: :venue, speakers: :member]
+    query =
+      from t in Talk,
+        as: :talk,
+        join: e in assoc(t, :event),
+        as: :event,
+        where: t.id == ^id,
+        preload: [event: :venue, speakers: :member]
 
-    if Scope.co_host?(scope) do
-      Repo.one!(query)
-    else
-      Repo.one!(
-        from t in query,
-          join: e in assoc(t, :event),
-          where: e.state != :draft
-      )
+    scope |> visible_talks(query) |> Repo.one!()
+  end
+
+  defp visible_talks(scope, query) do
+    case {Scope.co_host?(scope), scope} do
+      {true, _scope} ->
+        query
+
+      {false, %Scope{member: %Member{id: member_id}}} ->
+        from [event: e] in query,
+          where:
+            e.state != :draft or
+              exists(
+                from s in Speaker,
+                  where: s.talk_id == parent_as(:talk).id and s.member_id == ^member_id
+              )
+
+      {false, nil} ->
+        from [event: e] in query, where: e.state != :draft
     end
   end
 
