@@ -413,7 +413,12 @@ defmodule ElixirMelbourne.EventsTest do
 
       event_fixture(
         Map.merge(
-          %{state: :published, starts_at: starts_at, ends_at: DateTime.add(starts_at, 2, :hour)},
+          %{
+            state: :published,
+            published_at: melbourne("2027-03-01 12:00:00"),
+            starts_at: starts_at,
+            ends_at: DateTime.add(starts_at, 2, :hour)
+          },
           attrs
         )
       )
@@ -441,7 +446,10 @@ defmodule ElixirMelbourne.EventsTest do
 
     test "queues Events that start tomorrow in Melbourne across the start of daylight saving" do
       now = melbourne("2026-10-03 09:00:00")
-      tomorrow = event_at("2026-10-04 19:00:00")
+
+      tomorrow =
+        event_at("2026-10-04 19:00:00", %{published_at: melbourne("2026-09-01 12:00:00")})
+
       rsvp_fixture(tomorrow, member_fixture(), :maybe)
 
       assert :ok = Events.enqueue_reminders!(now)
@@ -476,7 +484,34 @@ defmodule ElixirMelbourne.EventsTest do
 
       jobs = reminder_jobs()
       assert Enum.sort(Enum.map(jobs, &length(&1.args["member_ids"]))) == [1, 100]
+      assert Enum.sort(Enum.map(jobs, & &1.args["chunk"])) == [0, 1]
       assert maybe.id in Enum.flat_map(jobs, & &1.args["member_ids"])
+    end
+
+    test "a second sweep after an RSVP changed still queues one job per chunk" do
+      now = melbourne("2027-04-03 09:00:00")
+      event = event_at("2027-04-04 18:00:00")
+      rsvps = for _ <- 1..101, do: rsvp_fixture(event, member_fixture(), :going)
+
+      assert :ok = Events.enqueue_reminders!(now)
+
+      rsvps |> hd() |> Ecto.Changeset.change(state: :not_going) |> Repo.update!()
+      assert :ok = Events.enqueue_reminders!(now)
+
+      assert Enum.sort(Enum.map(reminder_jobs(), & &1.args["chunk"])) == [0, 1]
+    end
+
+    test "skips an Event Published after 9am Melbourne time on the day of the sweep" do
+      now = melbourne("2027-04-03 09:00:00")
+      before = event_at("2027-04-04 18:00:00", %{published_at: melbourne("2027-04-03 08:59:59")})
+      on_time = event_at("2027-04-04 19:00:00", %{published_at: melbourne("2027-04-03 09:00:00")})
+      late = event_at("2027-04-04 20:00:00", %{published_at: melbourne("2027-04-03 09:00:01")})
+      for event <- [before, on_time, late], do: rsvp_fixture(event, member_fixture(), :going)
+
+      assert :ok = Events.enqueue_reminders!(now)
+
+      queued = reminder_jobs() |> Enum.map(& &1.args["event_id"]) |> Enum.sort()
+      assert queued == Enum.sort([before.id, on_time.id])
     end
   end
 

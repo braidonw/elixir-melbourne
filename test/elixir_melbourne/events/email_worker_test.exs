@@ -41,6 +41,13 @@ defmodule ElixirMelbourne.Events.EmailWorkerTest do
     end
   end
 
+  defp melbourne(naive) do
+    {:ok, utc} =
+      naive |> NaiveDateTime.from_iso8601!() |> ElixirMelbourne.Events.MelbourneTime.to_utc()
+
+    utc
+  end
+
   defp cancel!(event), do: event |> Ecto.Changeset.change(state: :cancelled) |> Repo.update!()
 
   describe "confirmation" do
@@ -371,8 +378,26 @@ defmodule ElixirMelbourne.Events.EmailWorkerTest do
       assert sent_batches() == []
     end
 
-    test "the daily sweep job runs the sweep" do
-      assert :ok = perform_job(EmailWorker, %{"email" => "reminder_sweep"})
+    test "the sweep reminds for the day after the job was inserted in Melbourne", ctx do
+      starts_at = melbourne("2027-04-04 18:00:00")
+
+      event =
+        event_fixture(%{
+          state: :published,
+          published_at: melbourne("2027-04-01 12:00:00"),
+          starts_at: starts_at,
+          ends_at: DateTime.add(starts_at, 2, :hour),
+          venue_id: ctx.event.venue_id
+        })
+
+      rsvp_fixture(event, ctx.going, :going)
+      sweep = %{"email" => "reminder_sweep"}
+
+      assert :ok = perform_job(EmailWorker, sweep, inserted_at: melbourne("2027-04-04 09:00:00"))
+      assert [] = all_enqueued(worker: EmailWorker, args: %{"event_id" => event.id})
+
+      assert :ok = perform_job(EmailWorker, sweep, inserted_at: melbourne("2027-04-03 09:00:00"))
+      assert [_] = all_enqueued(worker: EmailWorker, args: %{"event_id" => event.id})
     end
 
     test "the sweep is scheduled daily at 9am Melbourne time" do
@@ -384,6 +409,7 @@ defmodule ElixirMelbourne.Events.EmailWorkerTest do
 
       assert opts[:args] == %{"email" => "reminder_sweep"}
       assert opts[:timezone] == "Australia/Melbourne"
+      assert opts[:unique] == [period: 3600]
     end
   end
 

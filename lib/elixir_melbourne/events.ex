@@ -116,16 +116,14 @@ defmodule ElixirMelbourne.Events do
     |> Repo.all()
   end
 
-  @doc """
-  Lists the Published Events that start on the given date in Melbourne time, earliest start first, with their Venue.
-  """
-  @spec list_published_events_on(Date.t()) :: [Event.t()]
-  def list_published_events_on(%Date{} = date) do
+  defp list_reminder_events(%Date{} = date, %DateTime{} = published_by) do
     {from_utc, to_utc} = MelbourneTime.day_range(date)
 
     Repo.all(
       from e in Event,
-        where: e.state == :published and e.starts_at >= ^from_utc and e.starts_at < ^to_utc,
+        where:
+          e.state == :published and e.starts_at >= ^from_utc and e.starts_at < ^to_utc and
+            e.published_at <= ^published_by,
         order_by: [asc: e.starts_at, asc: e.id],
         preload: :venue
     )
@@ -199,18 +197,27 @@ defmodule ElixirMelbourne.Events do
     end)
   end
 
+  @reminder_time ~T[09:00:00]
+
   @doc """
   Queues a Reminder for each Published Event that starts tomorrow in Melbourne time, to the Members who are Going or Maybe.
 
-  Reminder preferences are checked when the Reminder is sent. An Event Published after the sweep gets no Reminder.
+  `now` is the time of the sweep. An Event Published after 9am Melbourne time on the day of the sweep gets no Reminder. Reminder preferences are checked when the Reminder is sent.
   """
   @spec enqueue_reminders!(DateTime.t()) :: :ok
   def enqueue_reminders!(%DateTime{} = now) do
-    tomorrow = now |> MelbourneTime.to_local() |> DateTime.to_date() |> Date.add(1)
+    today = now |> MelbourneTime.to_local() |> DateTime.to_date()
+    {:ok, reminder_time} = MelbourneTime.to_utc(NaiveDateTime.new!(today, @reminder_time))
+    tomorrow = Date.add(today, 1)
 
-    for %Event{id: id} <- list_published_events_on(tomorrow) do
-      EmailWorker.enqueue_reminders!(id, tomorrow, list_going_and_maybe_member_ids(id))
-    end
+    {:ok, :ok} =
+      Repo.transact(fn ->
+        for %Event{id: id} <- list_reminder_events(tomorrow, reminder_time) do
+          EmailWorker.enqueue_reminders!(id, tomorrow, list_going_and_maybe_member_ids(id))
+        end
+
+        {:ok, :ok}
+      end)
 
     :ok
   end

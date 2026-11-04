@@ -82,19 +82,20 @@ defmodule ElixirMelbourne.Events.EmailWorker do
   @doc """
   Enqueues the Reminder for an Event on the given date, one job per 100 of the given Member ids.
 
-  The same Event, date and Members are never queued twice, so a second sweep adds nothing.
+  The same Event, date and chunk are never queued twice, so a second sweep adds nothing even if RSVPs changed in between.
   """
   @spec enqueue_reminders!(integer(), Date.t(), [integer()]) :: [Oban.Job.t()]
   def enqueue_reminders!(event_id, %Date{} = date, member_ids) do
-    insert_chunks!(member_ids, fn chunk_ids, _chunk ->
+    insert_chunks!(member_ids, fn chunk_ids, chunk ->
       new(
         %{
           "email" => "reminder",
           "event_id" => event_id,
           "date" => Date.to_iso8601(date),
+          "chunk" => chunk,
           "member_ids" => chunk_ids
         },
-        unique: [period: :infinity]
+        unique: [period: :infinity, keys: [:email, :event_id, :date, :chunk]]
       )
     end)
   end
@@ -165,8 +166,8 @@ defmodule ElixirMelbourne.Events.EmailWorker do
     end
   end
 
-  def perform(%Oban.Job{args: %{"email" => "reminder_sweep"}}) do
-    Events.enqueue_reminders!(DateTime.utc_now())
+  def perform(%Oban.Job{args: %{"email" => "reminder_sweep"}} = job) do
+    Events.enqueue_reminders!(job.inserted_at)
   end
 
   def perform(%Oban.Job{args: %{"email" => "reminder"} = args}) do
@@ -322,8 +323,7 @@ defmodule ElixirMelbourne.Events.EmailWorker do
     url(~p"/unsubscribe?#{[token: Accounts.unsubscribe_token(member, kind)]}")
   end
 
-  defp access_notes(%{access_notes: notes}) when notes in [nil, ""],
-    do: "No access notes for this Venue."
+  defp access_notes(%{access_notes: nil}), do: "No access notes for this Venue."
 
   defp access_notes(%{access_notes: notes}), do: notes
 

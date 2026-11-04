@@ -40,7 +40,7 @@ config :elixir_melbourne, Oban,
   lifeline: [],
   crontab: [
     {"0 9 * * *", ElixirMelbourne.Events.EmailWorker,
-     args: %{"email" => "reminder_sweep"}, timezone: "Australia/Melbourne"}
+     args: %{"email" => "reminder_sweep"}, timezone: "Australia/Melbourne", unique: [period: 3600]}
   ]
 
 # Configure the endpoint
