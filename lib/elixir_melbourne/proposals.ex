@@ -238,6 +238,21 @@ defmodule ElixirMelbourne.Proposals do
     end
   end
 
+  @doc """
+  Deletes a leaving Member's Proposals, except Scheduled ones that still have a Talk, and clears the notes on those.
+  """
+  @spec delete_unscheduled_for_member!(integer()) :: :ok
+  def delete_unscheduled_for_member!(member_id) do
+    Repo.delete_all(
+      from p in Proposal,
+        where: p.member_id == ^member_id,
+        where: p.state != ^:scheduled or is_nil(p.talk_id)
+    )
+
+    Repo.update_all(from(p in Proposal, where: p.member_id == ^member_id), set: [notes: nil])
+    :ok
+  end
+
   defp as_author(%Scope{member: %Member{id: member_id}}, %Proposal{id: id}, fun) do
     Repo.transact(fn ->
       case Repo.get!(Proposal, id) do

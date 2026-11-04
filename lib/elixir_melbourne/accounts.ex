@@ -12,6 +12,8 @@ defmodule ElixirMelbourne.Accounts do
   alias ElixirMelbourne.Accounts.MemberToken
   alias ElixirMelbourne.Accounts.Scope
   alias ElixirMelbourne.Accounts.SignInEmailWorker
+  alias ElixirMelbourne.Events
+  alias ElixirMelbourne.Proposals
   alias ElixirMelbourne.Repo
 
   @session_validity_in_days 14
@@ -239,6 +241,34 @@ defmodule ElixirMelbourne.Accounts do
   @spec change_email_preferences(Member.t(), map()) :: Changeset.t()
   def change_email_preferences(%Member{} = member, attrs \\ %{}) do
     Member.email_preferences_changeset(member, attrs)
+  end
+
+  ## Leaving
+
+  @doc """
+  Turns the signed-in Member into a Former Member, loading the Member fresh from the database.
+
+  Their Speaker rows become guests under their current display name. Their Proposals go, except Scheduled ones that still have a Talk. Their sign-in and session tokens are deleted and their profile and email are scrubbed. RSVPs stay.
+
+  Returns the session tokens so the caller can disconnect open LiveViews.
+  """
+  @spec leave(Scope.t()) :: {:ok, [binary()]} | {:error, :already_left}
+  def leave(%Scope{member: %Member{id: id}}) do
+    Repo.transact(fn ->
+      case Repo.get!(Member, id) do
+        %Member{left_at: nil} = member -> {:ok, leave!(member)}
+        %Member{} -> {:error, :already_left}
+      end
+    end)
+  end
+
+  defp leave!(%Member{id: id, display_name: display_name} = member) do
+    Events.anonymise_speakers!(id, display_name)
+    Proposals.delete_unscheduled_for_member!(id)
+    session_tokens = list_session_tokens(member)
+    Repo.delete_all(from t in MemberToken, where: t.member_id == ^id)
+    member |> Member.leave_changeset() |> Repo.update!()
+    session_tokens
   end
 
   ## Unsubscribe
