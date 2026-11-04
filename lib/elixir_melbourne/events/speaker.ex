@@ -9,6 +9,7 @@ defmodule ElixirMelbourne.Events.Speaker do
   schema "speakers" do
     field :name, :string
     field :link_url, :string
+    field :kind, Ecto.Enum, values: [:member, :guest], virtual: true
 
     belongs_to :talk, Talk
     belongs_to :member, Member
@@ -21,16 +22,27 @@ defmodule ElixirMelbourne.Events.Speaker do
   @doc """
   A changeset for one Speaker.
 
-  A Speaker is either a Member, with no name or link, or a guest with a name and
-  an optional https link.
+  A `:member` Speaker needs a Member and has no name or link. A `:guest` Speaker needs a
+  name and has no Member, with an optional https link. Without a `kind` it is derived by
+  `kind/1`. The fields of the other kind are cleared.
   """
   def changeset(speaker, attrs) do
     speaker
-    |> cast(attrs, [:member_id, :name, :link_url])
+    |> cast(attrs, [:kind, :member_id, :name, :link_url])
+    |> apply_kind()
     |> validate_length(:name, max: 80)
     |> validate_length(:link_url, max: 500)
     |> validate_change(:link_url, &validate_https_url/2)
-    |> validate_member_or_guest()
+  end
+
+  @doc """
+  Whether a Speaker is a `:guest`, with a name and no Member, or otherwise a `:member`.
+
+  Without a `kind`, a name given alongside a `member_id` is dropped.
+  """
+  @spec kind(t()) :: :member | :guest
+  def kind(%__MODULE__{name: name, member_id: member_id}) do
+    if is_binary(name) and is_nil(member_id), do: :guest, else: :member
   end
 
   @doc """
@@ -40,23 +52,29 @@ defmodule ElixirMelbourne.Events.Speaker do
   def display_name(%__MODULE__{member_id: nil, name: name}), do: name
   def display_name(%__MODULE__{member: %Member{display_name: name}}), do: name
 
-  defp validate_member_or_guest(changeset) do
-    member_id = get_field(changeset, :member_id)
-    name = get_field(changeset, :name)
-    link_url = get_field(changeset, :link_url)
+  defp apply_kind(changeset) do
+    kind = get_field(changeset, :kind) || changeset |> apply_changes() |> kind()
+    changeset = put_change(changeset, :kind, kind)
 
-    cond do
-      is_nil(member_id) and is_nil(name) ->
-        add_error(changeset, :name, "choose a Member or enter a guest name")
-
-      not is_nil(member_id) and not is_nil(name) ->
-        add_error(changeset, :name, "leave the guest fields empty when choosing a Member")
-
-      not is_nil(member_id) and not is_nil(link_url) ->
-        add_error(changeset, :link_url, "leave the guest fields empty when choosing a Member")
-
-      true ->
+    case kind do
+      :member ->
         changeset
+        |> put_change(:name, nil)
+        |> put_change(:link_url, nil)
+        |> require_member()
+
+      :guest ->
+        changeset
+        |> put_change(:member_id, nil)
+        |> validate_required(:name)
+    end
+  end
+
+  defp require_member(changeset) do
+    if is_nil(get_field(changeset, :member_id)) do
+      add_error(changeset, :member_id, "choose a Member", validation: :required)
+    else
+      changeset
     end
   end
 

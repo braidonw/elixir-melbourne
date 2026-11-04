@@ -1168,27 +1168,118 @@ defmodule ElixirMelbourne.EventsTest do
       assert %{title: [_], abstract: [_]} = errors_on(changeset)
     end
 
-    test "a Speaker is exactly one of a Member or a guest", ctx do
+    test "a Member Speaker is saved with the guest fields cleared", ctx do
       %{co_host: co_host, event: event, speaker: speaker} = ctx
 
-      both = talk_attrs(%{"0" => %{"member_id" => speaker.id, "name" => "Also named"}})
-      assert {:error, changeset} = Events.create_talk(co_host, event, both)
-      assert %{speakers: [%{name: [_]}]} = errors_on(changeset)
+      attrs =
+        talk_attrs(%{
+          "0" => %{
+            "kind" => "member",
+            "member_id" => speaker.id,
+            "name" => "Stray",
+            "link_url" => "https://example.com"
+          }
+        })
 
-      linked_with_link =
-        talk_attrs(%{"0" => %{"member_id" => speaker.id, "link_url" => "https://example.com"}})
+      assert {:ok, talk} = Events.create_talk(co_host, event, attrs)
+      assert [linked] = Events.get_talk!(co_host, talk.id).speakers
+      assert linked.member_id == speaker.id
+      assert linked.name == nil
+      assert linked.link_url == nil
+    end
 
-      assert {:error, changeset} = Events.create_talk(co_host, event, linked_with_link)
-      assert %{speakers: [%{link_url: [_]} = speaker_errors]} = errors_on(changeset)
-      refute Map.has_key?(speaker_errors, :name)
+    test "a guest Speaker is saved with the Member cleared", ctx do
+      %{co_host: co_host, event: event, speaker: speaker} = ctx
 
-      neither = talk_attrs(%{"0" => %{"name" => ""}})
-      assert {:error, changeset} = Events.create_talk(co_host, event, neither)
+      attrs =
+        talk_attrs(%{"0" => %{"kind" => "guest", "member_id" => speaker.id, "name" => "Grace"}})
 
-      assert %{speakers: [%{name: ["choose a Member or enter a guest name"]}]} =
-               errors_on(changeset)
+      assert {:ok, talk} = Events.create_talk(co_host, event, attrs)
+      assert [guest] = Events.get_talk!(co_host, talk.id).speakers
+      assert guest.member_id == nil
+      assert guest.name == "Grace"
+    end
 
+    test "a guest with only a name and no kind is saved as a guest", ctx do
+      %{co_host: co_host, event: event} = ctx
+      attrs = talk_attrs(%{"0" => %{"name" => "Grace"}})
+
+      assert {:ok, talk} = Events.create_talk(co_host, event, attrs)
+      assert [%{member_id: nil, name: "Grace"}] = Events.get_talk!(co_host, talk.id).speakers
+    end
+
+    test "a Speaker with a member_id and a name but no kind is saved as linked", ctx do
+      %{co_host: co_host, event: event, speaker: speaker} = ctx
+      attrs = talk_attrs(%{"0" => %{"member_id" => speaker.id, "name" => "Dropped"}})
+
+      assert {:ok, talk} = Events.create_talk(co_host, event, attrs)
+      assert [%{member_id: member_id, name: nil}] = Events.get_talk!(co_host, talk.id).speakers
+      assert member_id == speaker.id
+    end
+
+    test "updating a linked Speaker to a guest clears the Member", ctx do
+      %{co_host: co_host, event: event, speaker: speaker} = ctx
+      talk = talk_fixture(event, %{speakers: [%Speaker{member_id: speaker.id}]})
+      talk = Events.get_talk!(co_host, talk.id)
+      [linked] = talk.speakers
+
+      attrs = talk_attrs(%{"0" => %{"id" => linked.id, "kind" => "guest", "name" => "Grace"}})
+
+      assert {:ok, _} = Events.update_talk(co_host, talk, attrs)
+      assert [%{member_id: nil, name: "Grace"}] = Events.get_talk!(co_host, talk.id).speakers
+    end
+
+    test "updating a Speaker to a Member row with no Member is refused", ctx do
+      %{co_host: co_host, event: event} = ctx
+      talk = talk_fixture(event, %{speakers: [%Speaker{name: "Grace"}]})
+      talk = Events.get_talk!(co_host, talk.id)
+      [guest] = talk.speakers
+
+      attrs =
+        talk_attrs(%{"0" => %{"id" => guest.id, "kind" => "member", "member_id" => ""}})
+
+      assert {:error, changeset} = Events.update_talk(co_host, talk, attrs)
+      assert %{speakers: [%{member_id: ["choose a Member"]}]} = errors_on(changeset)
+      assert [%{name: "Grace"}] = Events.get_talk!(co_host, talk.id).speakers
+    end
+
+    test "a Member Speaker needs a Member", %{co_host: co_host, event: event} do
+      attrs = talk_attrs(%{"0" => %{"kind" => "member", "member_id" => ""}})
+
+      assert {:error, changeset} = Events.create_talk(co_host, event, attrs)
+      assert %{speakers: [%{member_id: ["choose a Member"]}]} = errors_on(changeset)
       assert Repo.aggregate(Talk, :count) == 0
+    end
+
+    test "a guest Speaker needs a name", ctx do
+      %{co_host: co_host, event: event, speaker: speaker} = ctx
+      attrs = talk_attrs(%{"0" => %{"kind" => "guest", "member_id" => speaker.id, "name" => ""}})
+
+      assert {:error, changeset} = Events.create_talk(co_host, event, attrs)
+      assert %{speakers: [%{name: ["can't be blank"]}]} = errors_on(changeset)
+      assert Repo.aggregate(Talk, :count) == 0
+    end
+
+    test "switching a Speaker between Member and guest clears the other fields", ctx do
+      %{co_host: co_host, event: event, speaker: speaker} = ctx
+
+      talk =
+        talk_fixture(event, %{
+          speakers: [%Speaker{name: "Grace", link_url: "https://example.com"}]
+        })
+
+      talk = Events.get_talk!(co_host, talk.id)
+      [guest] = talk.speakers
+
+      to_member =
+        talk_attrs(%{"0" => %{"id" => guest.id, "kind" => "member", "member_id" => speaker.id}})
+
+      assert {:ok, _} = Events.update_talk(co_host, talk, to_member)
+
+      assert [%{member_id: member_id, name: nil, link_url: nil}] =
+               Events.get_talk!(co_host, talk.id).speakers
+
+      assert member_id == speaker.id
     end
 
     test "a guest link must be https", %{co_host: co_host, event: event} do
