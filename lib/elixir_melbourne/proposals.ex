@@ -4,7 +4,8 @@ defmodule ElixirMelbourne.Proposals do
 
   A Proposal is private to its author and Co-hosts. Authors edit it while Submitted and
   withdraw it while Submitted or Accepted. Co-hosts accept it while Submitted and decline it
-  while Submitted or Accepted. Every transition reloads the Proposal inside a transaction, so
+  while Submitted or Accepted. Co-hosts schedule an Accepted one into an Event, which creates its
+  Talk. Every transition reloads the Proposal inside a transaction, so
   a refused one returns `{:error, :invalid_transition}` and sends nothing.
   """
 
@@ -14,6 +15,8 @@ defmodule ElixirMelbourne.Proposals do
   alias ElixirMelbourne.Accounts
   alias ElixirMelbourne.Accounts.Member
   alias ElixirMelbourne.Accounts.Scope
+  alias ElixirMelbourne.Events
+  alias ElixirMelbourne.Events.Event
   alias ElixirMelbourne.Proposals.EmailWorker
   alias ElixirMelbourne.Proposals.Proposal
   alias ElixirMelbourne.Repo
@@ -57,7 +60,7 @@ defmodule ElixirMelbourne.Proposals do
       %Proposal{state: :submitted} = stored ->
         stored |> Proposal.author_changeset(attrs) |> Repo.update()
 
-      %Proposal{state: state} when state in [:accepted, :declined, :withdrawn] ->
+      %Proposal{state: state} when state in [:accepted, :declined, :withdrawn, :scheduled] ->
         {:error, :invalid_transition}
     end)
   end
@@ -72,7 +75,7 @@ defmodule ElixirMelbourne.Proposals do
       %Proposal{state: state} = stored when state in [:submitted, :accepted] ->
         {:ok, stored |> Changeset.change(state: :withdrawn) |> Repo.update!()}
 
-      %Proposal{state: state} when state in [:declined, :withdrawn] ->
+      %Proposal{state: state} when state in [:declined, :withdrawn, :scheduled] ->
         {:error, :invalid_transition}
     end)
   end
@@ -89,7 +92,7 @@ defmodule ElixirMelbourne.Proposals do
         EmailWorker.enqueue!(:accepted, accepted, accepted.member_id)
         {:ok, accepted}
 
-      %Proposal{state: state} when state in [:accepted, :declined, :withdrawn] ->
+      %Proposal{state: state} when state in [:accepted, :declined, :withdrawn, :scheduled] ->
         {:error, :invalid_transition}
     end)
   end
@@ -104,9 +107,55 @@ defmodule ElixirMelbourne.Proposals do
       %Proposal{state: state} = stored when state in [:submitted, :accepted] ->
         {:ok, stored |> Changeset.change(state: :declined) |> Repo.update!()}
 
-      %Proposal{state: state} when state in [:declined, :withdrawn] ->
+      %Proposal{state: state} when state in [:declined, :withdrawn, :scheduled] ->
         {:error, :invalid_transition}
     end)
+  end
+
+  @doc """
+  Schedules an Accepted Proposal into an Event and emails its author.
+
+  Creates the Talk from the Proposal with its author as the only Speaker. A Scheduled Proposal whose Talk was removed can be scheduled again. The Event must be a Draft or Published Event that has not ended.
+  """
+  @spec schedule_proposal(Scope.t(), Proposal.t(), Event.t()) ::
+          {:ok, Proposal.t()}
+          | {:error, :not_co_host | :own_proposal | :invalid_transition | :event_not_open}
+  def schedule_proposal(%Scope{} = scope, %Proposal{} = proposal, %Event{id: event_id}) do
+    as_co_host(scope, proposal, fn
+      %Proposal{state: :accepted} = stored ->
+        schedule(scope, stored, event_id)
+
+      %Proposal{state: :scheduled, talk_id: nil} = stored ->
+        schedule(scope, stored, event_id)
+
+      %Proposal{state: :scheduled} ->
+        {:error, :invalid_transition}
+
+      %Proposal{state: state} when state in [:submitted, :declined, :withdrawn] ->
+        {:error, :invalid_transition}
+    end)
+  end
+
+  defp schedule(scope, %Proposal{} = proposal, event_id) do
+    event = Events.get_event!(scope, event_id)
+
+    if Events.schedulable?(event, DateTime.utc_now()) do
+      {:ok, talk} =
+        Events.create_talk(scope, event, %{
+          "title" => proposal.title,
+          "abstract" => proposal.abstract,
+          "length" => proposal.length,
+          "speakers" => [%{"member_id" => proposal.member_id}]
+        })
+
+      scheduled =
+        proposal |> Changeset.change(state: :scheduled, talk_id: talk.id) |> Repo.update!()
+
+      EmailWorker.enqueue!(:scheduled, scheduled, scheduled.member_id)
+      {:ok, scheduled}
+    else
+      {:error, :event_not_open}
+    end
   end
 
   @doc """

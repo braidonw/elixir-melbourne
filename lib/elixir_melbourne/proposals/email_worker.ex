@@ -11,13 +11,14 @@ defmodule ElixirMelbourne.Proposals.EmailWorker do
   alias ElixirMelbourne.Mailer
   alias ElixirMelbourne.Proposals.Proposal
   alias ElixirMelbourne.Repo
+  alias ElixirMelbourneWeb.EventTime
 
   @doc """
   Enqueues one email about a Proposal to one Member. Call it inside the transaction that changed the Proposal.
   """
-  @spec enqueue!(:submitted | :accepted, Proposal.t(), integer()) :: Oban.Job.t()
+  @spec enqueue!(:submitted | :accepted | :scheduled, Proposal.t(), integer()) :: Oban.Job.t()
   def enqueue!(email, %Proposal{id: proposal_id}, member_id)
-      when email in [:submitted, :accepted] do
+      when email in [:submitted, :accepted, :scheduled] do
     %{"email" => Atom.to_string(email), "proposal_id" => proposal_id, "member_id" => member_id}
     |> new()
     |> Oban.insert!()
@@ -46,7 +47,7 @@ defmodule ElixirMelbourne.Proposals.EmailWorker do
   end
 
   defp deliver("submitted", %Proposal{state: state}, _recipient, _job)
-       when state in [:accepted, :declined, :withdrawn] do
+       when state in [:accepted, :declined, :withdrawn, :scheduled] do
     {:cancel, :not_submitted}
   end
 
@@ -55,8 +56,27 @@ defmodule ElixirMelbourne.Proposals.EmailWorker do
   end
 
   defp deliver("accepted", %Proposal{state: state}, _recipient, _job)
-       when state in [:submitted, :declined, :withdrawn] do
+       when state in [:submitted, :declined, :withdrawn, :scheduled] do
     {:cancel, :not_accepted}
+  end
+
+  defp deliver(
+         "scheduled",
+         %Proposal{state: :scheduled, talk_id: talk_id} = proposal,
+         recipient,
+         job
+       )
+       when is_integer(talk_id) do
+    recipient |> scheduled_email(proposal) |> send_email(job)
+  end
+
+  defp deliver("scheduled", %Proposal{state: :scheduled, talk_id: nil}, _recipient, _job) do
+    {:cancel, :talk_removed}
+  end
+
+  defp deliver("scheduled", %Proposal{state: state}, _recipient, _job)
+       when state in [:submitted, :accepted, :declined, :withdrawn] do
+    {:cancel, :not_scheduled}
   end
 
   defp send_email(email, job) do
@@ -91,6 +111,21 @@ defmodule ElixirMelbourne.Proposals.EmailWorker do
     Your talk proposal "#{proposal.title}" was accepted.
 
     A Co-host will schedule it into an Event. You can see where it stands at #{url(~p"/proposals")}
+    """)
+  end
+
+  defp scheduled_email(recipient, proposal) do
+    %Proposal{title: title, talk: %{id: talk_id, event: event}} =
+      Repo.preload(proposal, talk: :event)
+
+    recipient
+    |> base_email()
+    |> subject("Your talk is scheduled: #{single_line(title)}")
+    |> text_body("""
+    Your talk "#{title}" is scheduled for #{event.title} on #{EventTime.moment(event.starts_at)}.
+
+    See your talk: #{url(~p"/talks/#{talk_id}")}
+    Add your video and slides later: #{url(~p"/talks/#{talk_id}/edit")}
     """)
   end
 
