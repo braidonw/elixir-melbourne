@@ -20,7 +20,11 @@ defmodule ElixirMelbourneWeb.MemberDirectoryLive do
   def handle_params(params, _uri, socket) do
     status = parse_status(params["status"])
     members = Accounts.list_directory_members(socket.assigns.current_scope, status)
-    {:noreply, assign(socket, status: status, members: members)}
+
+    {:noreply,
+     socket
+     |> assign(status: status, member_count: length(members))
+     |> stream(:members, members, dom_id: &"directory-member-#{&1.id}", reset: true)}
   end
 
   defp parse_status("hiring"), do: :hiring
@@ -80,17 +84,21 @@ defmodule ElixirMelbourneWeb.MemberDirectoryLive do
             {label}
           </.link>
         </nav>
-        <p id="directory-count" class="font-semibold">{count_label(length(@members))}</p>
-        <p :if={@members == [] and is_nil(@status)} id="directory-empty" class="text-muted">
+        <p id="directory-count" class="font-semibold">{count_label(@member_count)}</p>
+        <p :if={@member_count == 0 and is_nil(@status)} id="directory-empty" class="text-muted">
           No Members to show yet.
         </p>
-        <p :if={@members == [] and @status} id="directory-empty" class="text-muted">
+        <p :if={@member_count == 0 and @status} id="directory-empty" class="text-muted">
           No Members with that Status yet.
         </p>
-        <ul :if={@members != []} class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul
+          id="directory-members"
+          phx-update="stream"
+          class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+        >
           <li
-            :for={member <- @members}
-            id={"directory-member-#{member.id}"}
+            :for={{dom_id, member} <- @streams.members}
+            id={dom_id}
             class="card card-border border-base-300 bg-white"
           >
             <div class="card-body gap-3 px-5 py-4">
