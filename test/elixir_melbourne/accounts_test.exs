@@ -692,6 +692,61 @@ defmodule ElixirMelbourne.AccountsTest do
     end
   end
 
+  describe "list_directory_members/2" do
+    setup do
+      %{scope: Scope.for_member(member_fixture())}
+    end
+
+    defp ids(members), do: Enum.map(members, & &1.id)
+
+    test "lists Visible confirmed Members by display name, ignoring case", %{scope: scope} do
+      zed = member_fixture(%{display_name: "zed", visible: true})
+      amy = member_fixture(%{display_name: "Amy", visible: true})
+      member_fixture(%{display_name: "Hidden", visible: false})
+      member_fixture(%{display_name: "Unconfirmed", visible: true, confirmed_at: nil})
+
+      assert ids(Accounts.list_directory_members(scope, nil)) == [amy.id, zed.id]
+    end
+
+    test "breaks display name ties by id", %{scope: scope} do
+      first = member_fixture(%{display_name: "Sam", visible: true})
+      second = member_fixture(%{display_name: "sam", visible: true})
+
+      assert ids(Accounts.list_directory_members(scope, nil)) == [first.id, second.id]
+    end
+
+    test "narrows to Members with the given Status", %{scope: scope} do
+      hiring = member_fixture(%{visible: true, hiring: true})
+      looking = member_fixture(%{visible: true, looking_for_work: true})
+      mentor = member_fixture(%{visible: true, happy_to_mentor: true})
+      speaking = member_fixture(%{visible: true, open_to_speaking: true})
+      member_fixture(%{visible: false, hiring: true})
+      member_fixture(%{visible: true})
+
+      assert ids(Accounts.list_directory_members(scope, :hiring)) == [hiring.id]
+      assert ids(Accounts.list_directory_members(scope, :looking_for_work)) == [looking.id]
+      assert ids(Accounts.list_directory_members(scope, :happy_to_mentor)) == [mentor.id]
+      assert ids(Accounts.list_directory_members(scope, :open_to_speaking)) == [speaking.id]
+    end
+
+    test "loads only the fields the Directory shows", %{scope: scope} do
+      member_fixture(%{visible: true, role: "Engineer", company: "Acme", hiring: true})
+
+      assert [entry] = Accounts.list_directory_members(scope, nil)
+      assert entry.role == "Engineer"
+      assert Member.status_labels(entry) == ["Hiring"]
+
+      assert entry |> Map.keys() |> Enum.sort() ==
+               ~w(company display_name github_url happy_to_mentor hiring id linkedin_url looking_for_work open_to_speaking role social_url website_url)a
+    end
+
+    test "refuses a visitor" do
+      assert_raise FunctionClauseError, fn ->
+        apply(Accounts, :list_directory_members, [nil, nil])
+      end
+    end
+  end
+
   describe "update_profile/2" do
     setup do
       member = member_fixture()

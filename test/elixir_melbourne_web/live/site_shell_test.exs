@@ -36,7 +36,7 @@ defmodule ElixirMelbourneWeb.SiteShellTest do
       refute has_element?(view, ~s(header a[href="/sign-in"]))
     end
 
-    test "placeholder pages show the display name and a sign out button", %{
+    test "the Members page shows the display name and a sign out button", %{
       conn: conn,
       member: member
     } do

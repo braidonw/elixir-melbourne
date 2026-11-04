@@ -128,6 +128,57 @@ defmodule ElixirMelbourne.Accounts do
     )
   end
 
+  @type directory_status :: :hiring | :looking_for_work | :happy_to_mentor | :open_to_speaking
+  @type directory_member :: %{
+          id: integer(),
+          display_name: String.t(),
+          role: String.t() | nil,
+          company: String.t() | nil,
+          github_url: String.t() | nil,
+          linkedin_url: String.t() | nil,
+          social_url: String.t() | nil,
+          website_url: String.t() | nil,
+          hiring: boolean(),
+          looking_for_work: boolean(),
+          happy_to_mentor: boolean(),
+          open_to_speaking: boolean()
+        }
+
+  @doc """
+  Lists the Visible Members for the Member Directory, optionally narrowed to one Status.
+
+  Only signed-in Members may see it. Only the fields the Directory shows are loaded.
+  """
+  @spec list_directory_members(Scope.t(), directory_status() | nil) :: [directory_member()]
+  def list_directory_members(%Scope{member: %Member{}}, status) do
+    Repo.all(
+      from m in Member,
+        where: m.visible and not is_nil(m.confirmed_at),
+        where: ^directory_status_filter(status),
+        order_by: [fragment("? COLLATE NOCASE", m.display_name), m.id],
+        select: %{
+          id: m.id,
+          display_name: m.display_name,
+          role: m.role,
+          company: m.company,
+          github_url: m.github_url,
+          linkedin_url: m.linkedin_url,
+          social_url: m.social_url,
+          website_url: m.website_url,
+          hiring: m.hiring,
+          looking_for_work: m.looking_for_work,
+          happy_to_mentor: m.happy_to_mentor,
+          open_to_speaking: m.open_to_speaking
+        }
+    )
+  end
+
+  defp directory_status_filter(nil), do: dynamic(true)
+  defp directory_status_filter(:hiring), do: dynamic([m], m.hiring)
+  defp directory_status_filter(:looking_for_work), do: dynamic([m], m.looking_for_work)
+  defp directory_status_filter(:happy_to_mentor), do: dynamic([m], m.happy_to_mentor)
+  defp directory_status_filter(:open_to_speaking), do: dynamic([m], m.open_to_speaking)
+
   @spec get_member!(integer() | String.t()) :: Member.t()
   def get_member!(id), do: Repo.get!(Member, id)
 
