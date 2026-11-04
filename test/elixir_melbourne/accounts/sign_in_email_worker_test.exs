@@ -5,6 +5,7 @@ defmodule ElixirMelbourne.Accounts.SignInEmailWorkerTest do
   import Swoosh.TestAssertions
 
   alias ElixirMelbourne.Accounts
+  alias ElixirMelbourne.Accounts.Scope
   alias ElixirMelbourne.Accounts.SignInEmailWorker
 
   test "emails the Member a link that signs them in" do
@@ -49,5 +50,14 @@ defmodule ElixirMelbourne.Accounts.SignInEmailWorkerTest do
 
     assert %Oban.Job{args: args} = SignInEmailWorker.enqueue!(member.id)
     assert args == %{"member_id" => member.id}
+  end
+
+  test "cancels for a Member who left and sends nothing" do
+    member = member_fixture()
+    {:ok, _} = Accounts.leave(Scope.for_member(member))
+
+    assert {:cancel, :member_left} = perform_job(SignInEmailWorker, %{"member_id" => member.id})
+    assert_no_email_sent()
+    assert Repo.aggregate(Accounts.MemberToken, :count) == 0
   end
 end

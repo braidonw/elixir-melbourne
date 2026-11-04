@@ -428,6 +428,19 @@ defmodule ElixirMelbourne.Events do
     end)
   end
 
+  @doc """
+  Turns every Speaker row of a Member into a guest under the given name, with no link.
+  """
+  @spec anonymise_speakers!(integer(), String.t()) :: :ok
+  def anonymise_speakers!(member_id, name) do
+    Repo.update_all(
+      from(s in Speaker, where: s.member_id == ^member_id),
+      set: [name: name, member_id: nil, link_url: nil]
+    )
+
+    :ok
+  end
+
   defp speaker?(%Talk{speakers: speakers}, member_id) do
     Enum.any?(speakers, &(&1.member_id == member_id))
   end
@@ -581,7 +594,7 @@ defmodule ElixirMelbourne.Events do
   end
 
   @doc """
-  Lists the email addresses of those of the given Members who are still Going or Maybe, in Member order.
+  Lists the email addresses of those of the given Members who are still Going or Maybe and have not left, in Member order.
   """
   @spec list_going_and_maybe_emails(Event.t(), [integer()]) :: [String.t()]
   def list_going_and_maybe_emails(%Event{id: event_id}, member_ids) do
@@ -589,7 +602,8 @@ defmodule ElixirMelbourne.Events do
       from r in Rsvp,
         join: m in assoc(r, :member),
         where:
-          r.event_id == ^event_id and r.state in [:going, :maybe] and r.member_id in ^member_ids,
+          r.event_id == ^event_id and r.state in [:going, :maybe] and r.member_id in ^member_ids and
+            is_nil(m.left_at),
         order_by: m.id,
         select: m.email
     )
@@ -612,7 +626,7 @@ defmodule ElixirMelbourne.Events do
   end
 
   @doc """
-  Lists the Visible Members who RSVPed Going or Maybe, by display name, ignoring case.
+  Lists the confirmed Visible Members who RSVPed Going or Maybe, by display name, ignoring case.
 
   Only signed-in Members may see it. Only the fields the Attendee List shows are loaded.
   """
@@ -622,7 +636,9 @@ defmodule ElixirMelbourne.Events do
       Repo.all(
         from r in Rsvp,
           join: m in assoc(r, :member),
-          where: r.event_id == ^event_id and r.state in [:going, :maybe] and m.visible,
+          where:
+            r.event_id == ^event_id and r.state in [:going, :maybe] and m.visible and
+              not is_nil(m.confirmed_at),
           order_by: [fragment("? COLLATE NOCASE", m.display_name), m.id],
           select:
             {r.state,

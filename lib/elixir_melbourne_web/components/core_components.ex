@@ -221,7 +221,7 @@ defmodule ElixirMelbourneWeb.CoreComponents do
           disabled={@rest[:disabled]}
           form={@rest[:form]}
         />
-        <span class="label">
+        <span class="label whitespace-normal">
           <input
             type="checkbox"
             id={@id}

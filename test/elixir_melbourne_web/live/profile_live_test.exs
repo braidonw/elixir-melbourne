@@ -4,6 +4,7 @@ defmodule ElixirMelbourneWeb.ProfileLiveTest do
   import Phoenix.LiveViewTest
 
   alias ElixirMelbourne.Accounts
+  alias ElixirMelbourne.Accounts.Scope
 
   test "sends a visitor to sign in and back to the profile afterwards", %{conn: conn} do
     conn = get(conn, ~p"/profile")
@@ -142,6 +143,40 @@ defmodule ElixirMelbourneWeb.ProfileLiveTest do
                ~s(#mobile-menu-panel a#mobile-profile[href="/profile"]),
                "Profile"
              )
+    end
+
+    test "shows the leave section", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/profile")
+
+      assert has_element?(view, "#leave-section h2", "Leave Elixir Melbourne")
+      assert has_element?(view, ~s(#leave-form[action="/account"] #leave-site[data-confirm]))
+    end
+
+    test "a profile save after leaving redirects home and writes nothing", %{
+      conn: conn,
+      member: member
+    } do
+      {:ok, view, _html} = live(conn, ~p"/profile")
+      {:ok, _} = Accounts.leave(Scope.for_member(member))
+
+      view
+      |> form("#profile-form", member: %{display_name: "Ada", visible: "true"})
+      |> render_submit()
+
+      assert_redirect(view, ~p"/")
+      assert %{display_name: "Former Member", visible: false} = Accounts.get_member!(member.id)
+    end
+
+    test "an email preferences save after leaving redirects home", %{conn: conn, member: member} do
+      {:ok, view, _html} = live(conn, ~p"/profile")
+      {:ok, _} = Accounts.leave(Scope.for_member(member))
+
+      view
+      |> form("#email-preferences", email_preferences: %{announcements: "true"})
+      |> render_submit()
+
+      assert_redirect(view, ~p"/")
+      assert %{announcements: false} = Accounts.get_member!(member.id)
     end
   end
 end

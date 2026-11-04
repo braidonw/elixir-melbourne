@@ -22,12 +22,14 @@ defmodule ElixirMelbourne.Accounts.SignInEmailWorker do
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"member_id" => member_id}}) do
-    member = Accounts.get_member!(member_id)
-    token = Accounts.generate_magic_link_token(member)
+    case Accounts.get_member!(member_id) do
+      %Member{left_at: nil} = member ->
+        token = Accounts.generate_magic_link_token(member)
+        member |> sign_in_email(token) |> Mailer.deliver()
 
-    member
-    |> sign_in_email(token)
-    |> Mailer.deliver()
+      %Member{} ->
+        {:cancel, :member_left}
+    end
   end
 
   defp sign_in_email(%Member{} = member, token) do

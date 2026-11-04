@@ -6,6 +6,8 @@ defmodule ElixirMelbourne.Proposals.EmailWorkerTest do
   import ElixirMelbourne.ProposalsFixtures
   import Swoosh.TestAssertions
 
+  alias ElixirMelbourne.Accounts
+  alias ElixirMelbourne.Accounts.Scope
   alias ElixirMelbourne.Proposals.EmailWorker
 
   setup do
@@ -180,6 +182,27 @@ defmodule ElixirMelbourne.Proposals.EmailWorkerTest do
 
     assert_raise FunctionClauseError, fn ->
       perform_job(EmailWorker, args("bogus", proposal, ctx.author))
+    end
+  end
+
+  describe "Former Members" do
+    test "cancels for a Proposal that was deleted", ctx do
+      proposal = proposal_fixture(ctx.author)
+      args = args("accepted", proposal, ctx.author)
+      Repo.delete!(proposal)
+
+      assert {:cancel, :proposal_gone} = perform_job(EmailWorker, args)
+      assert_no_email_sent()
+    end
+
+    test "cancels when the recipient has left", ctx do
+      proposal = proposal_fixture(ctx.author)
+      {:ok, _} = Accounts.leave(Scope.for_member(ctx.co_host))
+
+      assert {:cancel, :member_left} =
+               perform_job(EmailWorker, args("submitted", proposal, ctx.co_host))
+
+      assert_no_email_sent()
     end
   end
 end

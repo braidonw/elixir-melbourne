@@ -21,6 +21,7 @@ defmodule ElixirMelbourne.Accounts.Member do
     field :open_to_speaking, :boolean, default: false
     field :visible, :boolean, default: false
     field :confirmed_at, :utc_datetime
+    field :left_at, :utc_datetime
 
     timestamps(type: :utc_datetime)
   end
@@ -116,6 +117,35 @@ defmodule ElixirMelbourne.Accounts.Member do
   """
   def email_preferences_changeset(%__MODULE__{} = member, attrs) do
     cast(member, attrs, [:announcements, :reminders])
+  end
+
+  @doc """
+  A changeset that scrubs a Member who is leaving the site.
+
+  The email becomes a placeholder with no `@`, so no sign-up or sign-in input can match it.
+  """
+  def leave_changeset(%__MODULE__{id: id} = member) do
+    change(member,
+      email: "former-#{id}",
+      display_name: "Former Member",
+      github_id: nil,
+      github_url: nil,
+      announcements: false,
+      reminders: false,
+      co_host: false,
+      role: nil,
+      company: nil,
+      linkedin_url: nil,
+      social_url: nil,
+      website_url: nil,
+      hiring: false,
+      looking_for_work: false,
+      happy_to_mentor: false,
+      open_to_speaking: false,
+      visible: false,
+      confirmed_at: nil,
+      left_at: DateTime.utc_now(:second)
+    )
   end
 
   @status_labels [

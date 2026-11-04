@@ -131,9 +131,14 @@ defmodule ElixirMelbourne.Events.EmailWorker do
   def perform(%Oban.Job{args: %{"email" => "confirmation"} = args}) do
     %{"event_id" => event_id, "member_id" => member_id} = args
     event = Events.get_event!(nil, event_id)
-    member = Accounts.get_member!(member_id)
 
-    confirm(event, member, Events.get_rsvp_state(Scope.for_member(member), event))
+    case Accounts.get_member!(member_id) do
+      %Member{left_at: nil} = member ->
+        confirm(event, member, Events.get_rsvp_state(Scope.for_member(member), event))
+
+      %Member{} ->
+        {:cancel, :member_left}
+    end
   end
 
   def perform(%Oban.Job{args: %{"email" => "changed"} = args}) do
