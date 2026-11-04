@@ -66,13 +66,16 @@ defmodule ElixirMelbourne.Proposals do
   end
 
   @doc """
-  Withdraws the author's own Submitted or Accepted Proposal.
+  Withdraws the author's own Submitted or Accepted Proposal, or a Scheduled one whose Talk was removed.
   """
   @spec withdraw_proposal(Scope.t(), Proposal.t()) ::
           {:ok, Proposal.t()} | {:error, :not_author | :invalid_transition}
   def withdraw_proposal(%Scope{} = scope, %Proposal{} = proposal) do
     as_author(scope, proposal, fn
       %Proposal{state: state} = stored when state in [:submitted, :accepted] ->
+        {:ok, stored |> Changeset.change(state: :withdrawn) |> Repo.update!()}
+
+      %Proposal{state: :scheduled, talk_id: nil} = stored ->
         {:ok, stored |> Changeset.change(state: :withdrawn) |> Repo.update!()}
 
       %Proposal{state: state} when state in [:declined, :withdrawn, :scheduled] ->
@@ -98,13 +101,16 @@ defmodule ElixirMelbourne.Proposals do
   end
 
   @doc """
-  Declines a Submitted or Accepted Proposal. Nothing is sent.
+  Declines a Submitted or Accepted Proposal, or a Scheduled one whose Talk was removed. Nothing is sent.
   """
   @spec decline_proposal(Scope.t(), Proposal.t()) ::
           {:ok, Proposal.t()} | {:error, :not_co_host | :own_proposal | :invalid_transition}
   def decline_proposal(%Scope{} = scope, %Proposal{} = proposal) do
     as_co_host(scope, proposal, fn
       %Proposal{state: state} = stored when state in [:submitted, :accepted] ->
+        {:ok, stored |> Changeset.change(state: :declined) |> Repo.update!()}
+
+      %Proposal{state: :scheduled, talk_id: nil} = stored ->
         {:ok, stored |> Changeset.change(state: :declined) |> Repo.update!()}
 
       %Proposal{state: state} when state in [:declined, :withdrawn, :scheduled] ->

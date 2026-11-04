@@ -174,15 +174,14 @@ defmodule ElixirMelbourneWeb.CoHost.ProposalsLiveTest do
       proposal = proposal_fixture(author, %{state: :accepted})
       {:ok, view, _html} = live(conn, ~p"/co-host/proposals/#{proposal.id}")
 
-      html = render(view)
-      assert :binary.match(html, "Sooner meetup") < :binary.match(html, "Later meetup")
+      assert has_element?(view, "#schedule_event_id option:nth-child(1)", "Sooner meetup")
+      assert has_element?(view, "#schedule_event_id option:nth-child(2)", "Later meetup")
 
-      html =
-        view
-        |> form("#schedule-form", schedule: %{event_id: later.id})
-        |> render_submit()
+      view
+      |> form("#schedule-form", schedule: %{event_id: later.id})
+      |> render_submit()
 
-      assert html =~ "Scheduled into Later meetup."
+      assert has_element?(view, "#flash-info", "Scheduled into Later meetup.")
       assert has_element?(view, "#proposal-state", "Scheduled")
       refute has_element?(view, "#schedule-proposal")
       assert [talk] = ElixirMelbourne.Events.list_talks_for_event(later)
@@ -226,14 +225,31 @@ defmodule ElixirMelbourneWeb.CoHost.ProposalsLiveTest do
 
       Repo.update_all(ElixirMelbourne.Events.Event, set: [state: :cancelled])
 
-      html =
-        view
-        |> form("#schedule-form", schedule: %{event_id: event.id})
-        |> render_submit()
+      view
+      |> form("#schedule-form", schedule: %{event_id: event.id})
+      |> render_submit()
 
-      assert html =~ "That Event is no longer open. Choose another."
+      assert has_element?(view, "#flash-error", "That Event is no longer open. Choose another.")
       assert has_element?(view, "#proposal-state", "Accepted")
       refute_enqueued(worker: EmailWorker)
+    end
+
+    test "declines a Scheduled Proposal whose Talk was removed, and only that one", ctx do
+      %{conn: conn, author: author} = ctx
+      talk = talk_fixture(event_fixture())
+      linked = proposal_fixture(author, %{state: :scheduled, talk_id: talk.id})
+      removed = proposal_fixture(author, %{state: :scheduled})
+
+      {:ok, view, _html} = live(conn, ~p"/co-host/proposals/#{linked.id}")
+      refute has_element?(view, "#decline-proposal")
+
+      {:ok, view, _html} = live(conn, ~p"/co-host/proposals/#{removed.id}")
+      assert has_element?(view, "#decline-proposal")
+
+      view |> element("#decline-proposal") |> render_click()
+
+      assert has_element?(view, "#proposal-state", "Declined")
+      refute has_element?(view, "#schedule-proposal")
     end
 
     test "sends a Co-host revoked mid-session home on schedule", %{conn: conn, author: author} do

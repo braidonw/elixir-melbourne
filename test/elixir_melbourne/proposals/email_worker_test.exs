@@ -98,9 +98,19 @@ defmodule ElixirMelbourne.Proposals.EmailWorkerTest do
   end
 
   describe "scheduled email" do
+    defp scheduled_args(proposal, member, talk_id \\ nil) do
+      "scheduled"
+      |> args(proposal, member)
+      |> Map.put("talk_id", talk_id || proposal.talk_id)
+    end
+
+    defp speaker_talk(event, member) do
+      talk_fixture(event, %{speakers: [%ElixirMelbourne.Events.Speaker{member_id: member.id}]})
+    end
+
     test "goes to the author's bare address, names the Event and links the Talk", ctx do
       event = event_fixture(%{title: "November meetup"})
-      talk = talk_fixture(event)
+      talk = speaker_talk(event, ctx.author)
 
       proposal =
         proposal_fixture(ctx.author, %{
@@ -109,7 +119,7 @@ defmodule ElixirMelbourne.Proposals.EmailWorkerTest do
           title: "Why\r\nGenServers"
         })
 
-      assert {:ok, _} = perform_job(EmailWorker, args("scheduled", proposal, ctx.author))
+      assert {:ok, _} = perform_job(EmailWorker, scheduled_args(proposal, ctx.author))
 
       assert_email_sent(fn email ->
         assert email.to == [{"", ctx.author.email}]
@@ -127,7 +137,7 @@ defmodule ElixirMelbourne.Proposals.EmailWorkerTest do
         proposal = proposal_fixture(ctx.author, %{state: state})
 
         assert {:cancel, :not_scheduled} =
-                 perform_job(EmailWorker, args("scheduled", proposal, ctx.author))
+                 perform_job(EmailWorker, scheduled_args(proposal, ctx.author, 1))
       end
 
       assert_no_email_sent()
@@ -137,7 +147,29 @@ defmodule ElixirMelbourne.Proposals.EmailWorkerTest do
       proposal = proposal_fixture(ctx.author, %{state: :scheduled})
 
       assert {:cancel, :talk_removed} =
-               perform_job(EmailWorker, args("scheduled", proposal, ctx.author))
+               perform_job(EmailWorker, scheduled_args(proposal, ctx.author, 1))
+
+      assert_no_email_sent()
+    end
+
+    test "cancels when the Proposal now links a different Talk", ctx do
+      event = event_fixture()
+      first = speaker_talk(event, ctx.author)
+      second = speaker_talk(event, ctx.author)
+      proposal = proposal_fixture(ctx.author, %{state: :scheduled, talk_id: second.id})
+
+      assert {:cancel, :talk_changed} =
+               perform_job(EmailWorker, scheduled_args(proposal, ctx.author, first.id))
+
+      assert_no_email_sent()
+    end
+
+    test "cancels when the recipient is no longer a linked Speaker on the Talk", ctx do
+      talk = talk_fixture(event_fixture())
+      proposal = proposal_fixture(ctx.author, %{state: :scheduled, talk_id: talk.id})
+
+      assert {:cancel, :not_speaker} =
+               perform_job(EmailWorker, scheduled_args(proposal, ctx.author))
 
       assert_no_email_sent()
     end

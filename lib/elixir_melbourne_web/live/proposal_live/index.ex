@@ -67,7 +67,10 @@ defmodule ElixirMelbourneWeb.ProposalLive.Index do
                 See your Talk
               </.link>
               <div
-                :if={proposal.state in [:submitted, :accepted]}
+                :if={
+                  proposal.state in [:submitted, :accepted] ||
+                    (proposal.state == :scheduled && !proposal.talk_id)
+                }
                 class="card-actions"
               >
                 <.link

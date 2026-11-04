@@ -147,7 +147,8 @@ defmodule ElixirMelbourneWeb.ProposalsLiveTest do
       refute has_element?(view, "#withdraw-proposal-#{proposal.id}")
     end
 
-    test "shows a Scheduled Proposal whose Talk was removed as Scheduled with no link", ctx do
+    test "shows a Scheduled Proposal whose Talk was removed with no link and a Withdraw button",
+         ctx do
       %{conn: conn, member: member} = ctx
       proposal = proposal_fixture(member, %{state: :scheduled})
 
@@ -155,7 +156,8 @@ defmodule ElixirMelbourneWeb.ProposalsLiveTest do
 
       assert has_element?(view, "#proposal-state-#{proposal.id}", "Scheduled")
       refute has_element?(view, "#proposal-talk-#{proposal.id}")
-      refute has_element?(view, "#withdraw-proposal-#{proposal.id}")
+      refute has_element?(view, "#edit-proposal-#{proposal.id}")
+      assert has_element?(view, "#withdraw-proposal-#{proposal.id}")
     end
 
     test "withdraws a Proposal", %{conn: conn, member: member} do

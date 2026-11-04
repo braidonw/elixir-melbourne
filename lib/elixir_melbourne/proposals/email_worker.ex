@@ -17,11 +17,22 @@ defmodule ElixirMelbourne.Proposals.EmailWorker do
   Enqueues one email about a Proposal to one Member. Call it inside the transaction that changed the Proposal.
   """
   @spec enqueue!(:submitted | :accepted | :scheduled, Proposal.t(), integer()) :: Oban.Job.t()
-  def enqueue!(email, %Proposal{id: proposal_id}, member_id)
+  def enqueue!(email, %Proposal{} = proposal, member_id)
       when email in [:submitted, :accepted, :scheduled] do
+    email |> job_args(proposal, member_id) |> new() |> Oban.insert!()
+  end
+
+  defp job_args(:scheduled, %Proposal{id: proposal_id, talk_id: talk_id}, member_id) do
+    %{
+      "email" => "scheduled",
+      "proposal_id" => proposal_id,
+      "member_id" => member_id,
+      "talk_id" => talk_id
+    }
+  end
+
+  defp job_args(email, %Proposal{id: proposal_id}, member_id) do
     %{"email" => Atom.to_string(email), "proposal_id" => proposal_id, "member_id" => member_id}
-    |> new()
-    |> Oban.insert!()
   end
 
   @impl Oban.Worker
@@ -64,10 +75,21 @@ defmodule ElixirMelbourne.Proposals.EmailWorker do
          "scheduled",
          %Proposal{state: :scheduled, talk_id: talk_id} = proposal,
          recipient,
-         job
+         %Oban.Job{args: %{"talk_id" => talk_id}} = job
        )
        when is_integer(talk_id) do
-    recipient |> scheduled_email(proposal) |> send_email(job)
+    proposal = Repo.preload(proposal, talk: [:event, :speakers])
+
+    if Enum.any?(proposal.talk.speakers, &(&1.member_id == recipient.id)) do
+      recipient |> scheduled_email(proposal) |> send_email(job)
+    else
+      {:cancel, :not_speaker}
+    end
+  end
+
+  defp deliver("scheduled", %Proposal{state: :scheduled, talk_id: talk_id}, _recipient, _job)
+       when is_integer(talk_id) do
+    {:cancel, :talk_changed}
   end
 
   defp deliver("scheduled", %Proposal{state: :scheduled, talk_id: nil}, _recipient, _job) do
@@ -115,8 +137,7 @@ defmodule ElixirMelbourne.Proposals.EmailWorker do
   end
 
   defp scheduled_email(recipient, proposal) do
-    %Proposal{title: title, talk: %{id: talk_id, event: event}} =
-      Repo.preload(proposal, talk: :event)
+    %Proposal{title: title, talk: %{id: talk_id, event: event}} = proposal
 
     recipient
     |> base_email()

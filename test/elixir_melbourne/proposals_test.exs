@@ -164,8 +164,24 @@ defmodule ElixirMelbourne.ProposalsTest do
       end
     end
 
+    test "withdraws a Scheduled Proposal whose Talk was removed, not one with its Talk", ctx do
+      removed = proposal_fixture(ctx.author, %{state: :scheduled})
+
+      linked =
+        proposal_fixture(ctx.author, %{
+          state: :scheduled,
+          talk_id: talk_fixture(event_fixture()).id
+        })
+
+      assert {:ok, %Proposal{state: :withdrawn}} =
+               Proposals.withdraw_proposal(ctx.author_scope, removed)
+
+      assert {:error, :invalid_transition} =
+               Proposals.withdraw_proposal(ctx.author_scope, linked)
+    end
+
     test "is refused while Declined or Withdrawn", ctx do
-      for state <- [:declined, :withdrawn, :scheduled] do
+      for state <- [:declined, :withdrawn] do
         proposal = proposal_fixture(ctx.author, %{state: state})
 
         assert {:error, :invalid_transition} =
@@ -242,8 +258,26 @@ defmodule ElixirMelbourne.ProposalsTest do
       refute_enqueued(worker: EmailWorker)
     end
 
+    test "declines a Scheduled Proposal whose Talk was removed, not one with its Talk", ctx do
+      removed = proposal_fixture(ctx.author, %{state: :scheduled})
+
+      linked =
+        proposal_fixture(ctx.author, %{
+          state: :scheduled,
+          talk_id: talk_fixture(event_fixture()).id
+        })
+
+      assert {:ok, %Proposal{state: :declined}} =
+               Proposals.decline_proposal(ctx.co_host_scope, removed)
+
+      assert {:error, :invalid_transition} =
+               Proposals.decline_proposal(ctx.co_host_scope, linked)
+
+      refute_enqueued(worker: EmailWorker)
+    end
+
     test "is refused while Declined or Withdrawn", ctx do
-      for state <- [:declined, :withdrawn, :scheduled] do
+      for state <- [:declined, :withdrawn] do
         proposal = proposal_fixture(ctx.author, %{state: state})
 
         assert {:error, :invalid_transition} =
@@ -282,10 +316,10 @@ defmodule ElixirMelbourne.ProposalsTest do
       assert [%{member_id: member_id, name: nil}] = talk.speakers
       assert member_id == ctx.author.id
 
-      assert [%{args: %{"email" => "scheduled", "member_id" => author_id}}] =
+      assert [%{args: %{"email" => "scheduled", "member_id" => author_id, "talk_id" => job_talk}}] =
                all_enqueued(worker: EmailWorker)
 
-      assert author_id == ctx.author.id
+      assert {author_id, job_talk} == {ctx.author.id, talk.id}
     end
 
     test "is refused in every other state and creates and enqueues nothing", ctx do
@@ -309,6 +343,10 @@ defmodule ElixirMelbourne.ProposalsTest do
 
       assert {:error, :invalid_transition} =
                Proposals.schedule_proposal(ctx.co_host_scope, proposal, event)
+
+      assert [only] = Events.list_talks_for_event(event)
+      assert only.id == talk.id
+      refute_enqueued(worker: EmailWorker)
     end
 
     test "is refused for a Cancelled Event and one that has ended", ctx do

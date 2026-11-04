@@ -144,7 +144,10 @@ defmodule ElixirMelbourneWeb.CoHost.ProposalLive.Show do
             Accept
           </button>
           <button
-            :if={@proposal.state in [:submitted, :accepted]}
+            :if={
+              @proposal.state in [:submitted, :accepted] ||
+                (@proposal.state == :scheduled && !@proposal.talk_id)
+            }
             id="decline-proposal"
             type="button"
             phx-click="decline"

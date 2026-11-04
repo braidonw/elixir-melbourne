@@ -40,7 +40,7 @@ A single meetup night at a set time and place, with zero or more Talks. It is a 
 _Avoid_: Meetup, session, gathering
 
 **Draft Event**:
-An Event visible only to co-hosts while they prepare it.
+An Event visible only to Co-hosts while they prepare it, except that a Member linked as a Speaker sees their own Talk on it.
 
 **Published Event**:
 An Event visible to everyone and open for RSVPs until it starts.
