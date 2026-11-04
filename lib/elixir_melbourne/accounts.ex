@@ -137,7 +137,7 @@ defmodule ElixirMelbourne.Accounts do
   """
   @spec search_members(String.t()) :: [%{id: integer(), display_name: String.t()}]
   def search_members(query) when is_binary(query) do
-    case query |> String.trim() |> String.slice(0, 80) do
+    case query |> String.slice(0, 80) |> String.trim() do
       "" ->
         []
 
@@ -151,6 +151,19 @@ defmodule ElixirMelbourne.Accounts do
             select: %{id: m.id, display_name: m.display_name}
         )
     end
+  end
+
+  @doc """
+  Looks up confirmed Members by id, for at most the first 20 ids. Unknown, unconfirmed and Former Members are left out.
+  """
+  @spec list_confirmed_members([integer()]) :: [%{id: integer(), display_name: String.t()}]
+  def list_confirmed_members(ids) do
+    Repo.all(
+      from m in Member,
+        where: m.id in ^Enum.take(ids, 20),
+        where: not is_nil(m.confirmed_at),
+        select: %{id: m.id, display_name: m.display_name}
+    )
   end
 
   @type directory_status :: :hiring | :looking_for_work | :happy_to_mentor | :open_to_speaking

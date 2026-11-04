@@ -1208,6 +1208,41 @@ defmodule ElixirMelbourne.EventsTest do
       assert [%{member_id: nil, name: "Grace"}] = Events.get_talk!(co_host, talk.id).speakers
     end
 
+    test "a Speaker with a member_id and a name but no kind is saved as linked", ctx do
+      %{co_host: co_host, event: event, speaker: speaker} = ctx
+      attrs = talk_attrs(%{"0" => %{"member_id" => speaker.id, "name" => "Dropped"}})
+
+      assert {:ok, talk} = Events.create_talk(co_host, event, attrs)
+      assert [%{member_id: member_id, name: nil}] = Events.get_talk!(co_host, talk.id).speakers
+      assert member_id == speaker.id
+    end
+
+    test "updating a linked Speaker to a guest clears the Member", ctx do
+      %{co_host: co_host, event: event, speaker: speaker} = ctx
+      talk = talk_fixture(event, %{speakers: [%Speaker{member_id: speaker.id}]})
+      talk = Events.get_talk!(co_host, talk.id)
+      [linked] = talk.speakers
+
+      attrs = talk_attrs(%{"0" => %{"id" => linked.id, "kind" => "guest", "name" => "Grace"}})
+
+      assert {:ok, _} = Events.update_talk(co_host, talk, attrs)
+      assert [%{member_id: nil, name: "Grace"}] = Events.get_talk!(co_host, talk.id).speakers
+    end
+
+    test "updating a Speaker to a Member row with no Member is refused", ctx do
+      %{co_host: co_host, event: event} = ctx
+      talk = talk_fixture(event, %{speakers: [%Speaker{name: "Grace"}]})
+      talk = Events.get_talk!(co_host, talk.id)
+      [guest] = talk.speakers
+
+      attrs =
+        talk_attrs(%{"0" => %{"id" => guest.id, "kind" => "member", "member_id" => ""}})
+
+      assert {:error, changeset} = Events.update_talk(co_host, talk, attrs)
+      assert %{speakers: [%{member_id: ["choose a Member"]}]} = errors_on(changeset)
+      assert [%{name: "Grace"}] = Events.get_talk!(co_host, talk.id).speakers
+    end
+
     test "a Member Speaker needs a Member", %{co_host: co_host, event: event} do
       attrs = talk_attrs(%{"0" => %{"kind" => "member", "member_id" => ""}})
 

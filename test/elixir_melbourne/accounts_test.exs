@@ -646,6 +646,25 @@ defmodule ElixirMelbourne.AccountsTest do
     end
   end
 
+  describe "list_confirmed_members/1" do
+    test "returns the id and display name of confirmed Members among the ids" do
+      ada = member_fixture(%{display_name: "Ada"})
+      unconfirmed = member_fixture(%{confirmed_at: nil})
+      former = member_fixture()
+      {:ok, _} = Accounts.leave(Scope.for_member(former))
+
+      assert Accounts.list_confirmed_members([ada.id, unconfirmed.id, former.id, -1]) == [
+               %{id: ada.id, display_name: "Ada"}
+             ]
+    end
+
+    test "looks at no more than 20 ids" do
+      members = for _ <- 1..21, do: member_fixture()
+
+      assert length(Accounts.list_confirmed_members(Enum.map(members, & &1.id))) == 20
+    end
+  end
+
   describe "grant_co_host/2" do
     test "a Co-host grants the flag to a Member" do
       actor = Scope.for_member(member_fixture(%{co_host: true}))

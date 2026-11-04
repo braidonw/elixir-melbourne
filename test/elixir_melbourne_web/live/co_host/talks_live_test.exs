@@ -315,6 +315,78 @@ defmodule ElixirMelbourneWeb.CoHost.TalksLiveTest do
       refute has_element?(form_view, "#speaker-chosen-0")
     end
 
+    test "a Member id never searched for shows its name, as on form recovery", ctx do
+      %{conn: conn, event: event} = ctx
+      ada = member_fixture(%{display_name: "Ada Lovelace"})
+      {:ok, form_view, _html} = live(conn, ~p"/co-host/events/#{event.id}/talks/new")
+
+      choose(form_view, 0, ada.id)
+
+      assert has_element?(form_view, "#speaker-chosen-0", "Ada Lovelace")
+    end
+
+    test "an unconfirmed or unknown Member id shows the error and the search", ctx do
+      %{conn: conn, event: event} = ctx
+      unconfirmed = member_fixture(%{confirmed_at: nil})
+      {:ok, form_view, _html} = live(conn, ~p"/co-host/events/#{event.id}/talks/new")
+
+      for bad <- [unconfirmed.id, unconfirmed.id + 1000, "abc"] do
+        choose(form_view, 0, bad)
+
+        assert has_element?(form_view, "#speaker-member-error-0", "choose a Member")
+        assert has_element?(form_view, "#speaker-search-0[aria-invalid][aria-describedby]")
+        refute has_element?(form_view, "#speaker-chosen-0")
+      end
+    end
+
+    test "a pristine Member row shows no error while validating", ctx do
+      %{conn: conn, event: event} = ctx
+      {:ok, form_view, _html} = live(conn, ~p"/co-host/events/#{event.id}/talks/new")
+
+      form_view |> form("#talk-form", talk: %{title: "T"}) |> render_change()
+
+      refute has_element?(form_view, "#speaker-member-error-0")
+    end
+
+    test "adding or removing a row closes the result list", ctx do
+      %{conn: conn, event: event} = ctx
+      member_fixture(%{display_name: "Ada Lovelace"})
+      {:ok, form_view, _html} = live(conn, ~p"/co-host/events/#{event.id}/talks/new")
+
+      search(form_view, 0, "ada")
+      assert has_element?(form_view, "#speaker-results-0")
+      form_view |> form("#talk-form") |> render_change(%{talk: %{speakers_sort: ["0", "new"]}})
+      refute has_element?(form_view, "#speaker-results-0")
+      refute has_element?(form_view, "#speaker-results-1")
+
+      search(form_view, 1, "ada")
+      assert has_element?(form_view, "#speaker-results-1")
+      form_view |> form("#talk-form") |> render_change(%{talk: %{speakers_drop: ["0"]}})
+      refute has_element?(form_view, "#speaker-results-0")
+    end
+
+    test "result and Change buttons post the Member id for their row", ctx do
+      %{conn: conn, event: event} = ctx
+      ada = member_fixture(%{display_name: "Ada Lovelace"})
+      {:ok, form_view, _html} = live(conn, ~p"/co-host/events/#{event.id}/talks/new")
+
+      search(form_view, 0, "ada")
+
+      assert has_element?(
+               form_view,
+               ~s(#speaker-result-0-#{ada.id} button[name="talk[speakers][0][member_id]"][value="#{ada.id}"])
+             )
+
+      choose(form_view, 0, ada.id)
+
+      assert has_element?(
+               form_view,
+               ~s(#speaker-clear-0[name="talk[speakers][0][member_id]"][value=""][aria-label="Change Speaker, currently Ada Lovelace"])
+             )
+
+      assert has_element?(form_view, "#speaker-0 fieldset legend", "Speaker 1")
+    end
+
     test "a search result applies to the right row after removing a row", ctx do
       %{conn: conn, event: event} = ctx
       ada = member_fixture(%{display_name: "Ada Lovelace"})

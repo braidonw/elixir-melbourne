@@ -37,6 +37,8 @@ defmodule ElixirMelbourne.Events.Speaker do
 
   @doc """
   Whether a Speaker is a `:guest`, with a name and no Member, or otherwise a `:member`.
+
+  Without a `kind`, a name given alongside a `member_id` is dropped.
   """
   @spec kind(t()) :: :member | :guest
   def kind(%__MODULE__{name: name, member_id: member_id}) do

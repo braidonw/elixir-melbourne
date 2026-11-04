@@ -11,7 +11,8 @@ defmodule ElixirMelbourneWeb.CoHost.TalkLive.Form do
   def mount(params, _session, socket) do
     {:ok,
      socket
-     |> assign(:speaker_search, nil)
+     |> assign(:speaker_search, %{})
+     |> assign(:rejected_rows, [])
      |> assign(:length_options, Talk.length_options())
      |> apply_action(socket.assigns.live_action, params)}
   end
@@ -45,11 +46,12 @@ defmodule ElixirMelbourneWeb.CoHost.TalkLive.Form do
 
   @impl true
   def handle_event("validate", %{"talk" => talk_params}, socket) do
+    {socket, talk_params} = resolve_members(socket, talk_params)
     changeset = Events.change_talk(socket.assigns.talk, talk_params)
 
     {:noreply,
      socket
-     |> assign(:speaker_search, nil)
+     |> assign(:speaker_search, %{})
      |> assign(:form, to_form(changeset, action: :validate))}
   end
 
@@ -61,7 +63,7 @@ defmodule ElixirMelbourneWeb.CoHost.TalkLive.Form do
     query = get_in(params, ["talk", "speakers", index, "member_query"])
 
     if String.trim(query) == "" do
-      {:noreply, assign(socket, :speaker_search, nil)}
+      {:noreply, assign(socket, :speaker_search, %{})}
     else
       results = Accounts.search_members(query)
       found = Map.new(results, &{&1.id, &1.display_name})
@@ -69,14 +71,56 @@ defmodule ElixirMelbourneWeb.CoHost.TalkLive.Form do
       {:noreply,
        assign(socket,
          chosen_members: Map.merge(socket.assigns.chosen_members, found),
-         speaker_search: {index, results}
+         speaker_search: %{index => results}
        )}
     end
   end
 
   def handle_event("save", %{"talk" => talk_params}, socket) do
+    {socket, talk_params} = resolve_members(socket, talk_params)
     save_talk(socket, socket.assigns.live_action, talk_params)
   end
+
+  defp resolve_members(socket, %{"speakers" => speakers} = talk_params) when is_map(speakers) do
+    known = socket.assigns.chosen_members
+
+    missing =
+      for {_index, %{"member_id" => raw}} <- speakers,
+          id = parse_member_id(raw),
+          not is_map_key(known, id),
+          uniq: true,
+          do: id
+
+    found = missing |> Accounts.list_confirmed_members() |> Map.new(&{&1.id, &1.display_name})
+    chosen_members = Map.merge(known, found)
+
+    rejected =
+      for {index, %{"member_id" => raw}} <- speakers,
+          raw != "",
+          not is_map_key(chosen_members, parse_member_id(raw)),
+          do: index
+
+    speakers =
+      Map.new(speakers, fn {index, speaker} ->
+        if index in rejected,
+          do: {index, Map.put(speaker, "member_id", "")},
+          else: {index, speaker}
+      end)
+
+    {assign(socket, chosen_members: chosen_members, rejected_rows: rejected),
+     %{talk_params | "speakers" => speakers}}
+  end
+
+  defp resolve_members(socket, talk_params), do: {assign(socket, :rejected_rows, []), talk_params}
+
+  defp parse_member_id(raw) when is_binary(raw) do
+    case Integer.parse(raw) do
+      {id, ""} when id in 1..9_223_372_036_854_775_807 -> id
+      _other -> nil
+    end
+  end
+
+  defp parse_member_id(_raw), do: nil
 
   defp save_talk(socket, :edit, talk_params) do
     %{current_scope: scope, talk: talk} = socket.assigns
@@ -113,12 +157,6 @@ defmodule ElixirMelbourneWeb.CoHost.TalkLive.Form do
     |> put_flash(:info, message)
     |> push_navigate(to: ~p"/co-host/events/#{socket.assigns.event.id}")
   end
-
-  defp search_results({index, results}, speaker_index) do
-    if index == to_string(speaker_index), do: results
-  end
-
-  defp search_results(nil, _speaker_index), do: nil
 
   @impl true
   def render(assigns) do
@@ -162,29 +200,39 @@ defmodule ElixirMelbourneWeb.CoHost.TalkLive.Form do
                   <input type="hidden" name="talk[speakers_sort][]" value={speaker.index} />
                   <% kind = to_string(speaker[:kind].value) %>
                   <% member_id = Ecto.Changeset.get_field(speaker.source, :member_id) %>
-                  <div class="join mb-3 self-start">
-                    <input
-                      :for={{value, label} <- [{"member", "Member"}, {"guest", "Guest"}]}
-                      id={"speaker-kind-#{speaker.index}-#{value}"}
-                      type="radio"
-                      name={speaker[:kind].name}
-                      value={value}
-                      checked={kind == value}
-                      aria-label={label}
-                      class="btn join-item"
-                    />
-                  </div>
+                  <% chosen_name = member_id && Map.fetch!(@chosen_members, member_id) %>
+                  <% results = Map.get(@speaker_search, to_string(speaker.index)) %>
+                  <% member_error =
+                    if @form.action != :validate or to_string(speaker.index) in @rejected_rows do
+                      Enum.map_join(speaker[:member_id].errors, ", ", &translate_error/1)
+                    end %>
+                  <fieldset class="mb-3 self-start">
+                    <legend class="sr-only">Speaker {speaker.index + 1}</legend>
+                    <div class="join">
+                      <input
+                        :for={{value, label} <- [{"member", "Member"}, {"guest", "Guest"}]}
+                        id={"speaker-kind-#{speaker.index}-#{value}"}
+                        type="radio"
+                        name={speaker[:kind].name}
+                        value={value}
+                        checked={kind == value}
+                        aria-label={label}
+                        class="btn join-item"
+                      />
+                    </div>
+                  </fieldset>
                   <div :if={kind == "member"} class="flex flex-col gap-2">
                     <input type="hidden" name={speaker[:member_id].name} value={member_id} />
                     <div :if={member_id} class="flex items-center gap-3">
                       <span id={"speaker-chosen-#{speaker.index}"} class="font-medium">
-                        {Map.fetch!(@chosen_members, member_id)}
+                        {chosen_name}
                       </span>
                       <button
                         id={"speaker-clear-#{speaker.index}"}
                         type="button"
                         name={speaker[:member_id].name}
                         value=""
+                        aria-label={"Change Speaker, currently #{chosen_name}"}
                         phx-click={JS.dispatch("change")}
                         class="btn btn-ghost btn-sm"
                       >
@@ -202,13 +250,17 @@ defmodule ElixirMelbourneWeb.CoHost.TalkLive.Form do
                         value={speaker[:member_query].value}
                         maxlength="80"
                         autocomplete="off"
+                        aria-invalid={member_error not in [nil, ""] && "true"}
+                        aria-describedby={
+                          member_error not in [nil, ""] && "speaker-member-error-#{speaker.index}"
+                        }
                         placeholder="Start typing a name"
                         phx-change="search_member"
                         phx-debounce="300"
                         class="input w-full"
                       />
                       <ul
-                        :if={results = search_results(@speaker_search, speaker.index)}
+                        :if={results}
                         id={"speaker-results-#{speaker.index}"}
                         class="menu menu-sm w-full rounded-box bg-base-200 p-1"
                       >
@@ -235,16 +287,11 @@ defmodule ElixirMelbourneWeb.CoHost.TalkLive.Form do
                       </ul>
                     </div>
                     <p
-                      :for={
-                        msg <-
-                          if(@form.action != :validate,
-                            do: Enum.map(speaker[:member_id].errors, &translate_error/1),
-                            else: []
-                          )
-                      }
+                      :if={member_error not in [nil, ""]}
+                      id={"speaker-member-error-#{speaker.index}"}
                       class="text-error"
                     >
-                      {msg}
+                      {member_error}
                     </p>
                   </div>
                   <div :if={kind == "guest"}>
