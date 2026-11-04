@@ -11,7 +11,13 @@ defmodule ElixirMelbourneWeb.ProfileLive do
     {:ok,
      socket
      |> assign(:page_title, "Your profile")
-     |> assign(:form, to_form(Accounts.change_profile(member), as: :member))}
+     |> assign(:form, to_form(Accounts.change_profile(member), as: :member))
+     |> assign_preferences_form(member)}
+  end
+
+  defp assign_preferences_form(socket, member) do
+    form = to_form(Accounts.change_email_preferences(member), as: :email_preferences)
+    assign(socket, :preferences_form, form)
   end
 
   @impl true
@@ -31,6 +37,20 @@ defmodule ElixirMelbourneWeb.ProfileLive do
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, :form, to_form(changeset, as: :member))}
+    end
+  end
+
+  def handle_event("save_preferences", %{"email_preferences" => params}, socket) do
+    case Accounts.update_email_preferences(socket.assigns.current_scope, params) do
+      {:ok, member} ->
+        {:noreply,
+         socket
+         |> assign(:current_scope, Scope.for_member(member))
+         |> assign_preferences_form(member)
+         |> put_flash(:info, "Email preferences saved.")}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply, assign(socket, :preferences_form, to_form(changeset, as: :email_preferences))}
     end
   end
 
@@ -71,6 +91,34 @@ defmodule ElixirMelbourneWeb.ProfileLive do
           </div>
           <button type="submit" phx-disable-with="Saving..." class="btn btn-primary mt-6">
             Save profile
+          </button>
+        </.form>
+        <.form
+          for={@preferences_form}
+          id="email-preferences"
+          phx-submit="save_preferences"
+          class="flex flex-col gap-4"
+        >
+          <h2 class="text-2xl">Email</h2>
+          <.input
+            field={@preferences_form[:announcements]}
+            type="checkbox"
+            class="toggle toggle-primary"
+            label="Announcements of new Events"
+          />
+          <.input
+            field={@preferences_form[:reminders]}
+            type="checkbox"
+            class="toggle toggle-primary"
+            label="Reminders the day before an Event I've RSVPed Going or Maybe to"
+          />
+          <button
+            id="save-email-preferences"
+            type="submit"
+            phx-disable-with="Saving..."
+            class="btn btn-primary self-start"
+          >
+            Save email preferences
           </button>
         </.form>
       </section>

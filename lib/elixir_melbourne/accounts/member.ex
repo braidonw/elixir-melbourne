@@ -111,6 +111,13 @@ defmodule ElixirMelbourne.Accounts.Member do
     |> validate_change(:website_url, &validate_https_url/2)
   end
 
+  @doc """
+  A changeset for a Member switching their own Announcements and Reminders on or off.
+  """
+  def email_preferences_changeset(%__MODULE__{} = member, attrs) do
+    cast(member, attrs, [:announcements, :reminders])
+  end
+
   @status_labels [
     hiring: "Hiring",
     looking_for_work: "Looking for work",

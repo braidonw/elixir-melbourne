@@ -37,7 +37,11 @@ config :elixir_melbourne, Oban,
   repo: ElixirMelbourne.Repo,
   queues: [default: 10, mailers: 10],
   pruner: [max_age: {7, :days}],
-  lifeline: []
+  lifeline: [],
+  crontab: [
+    {"0 9 * * *", ElixirMelbourne.Events.EmailWorker,
+     args: %{"email" => "reminder_sweep"}, timezone: "Australia/Melbourne", unique: [period: 3600]}
+  ]
 
 # Configure the endpoint
 config :elixir_melbourne, ElixirMelbourneWeb.Endpoint,

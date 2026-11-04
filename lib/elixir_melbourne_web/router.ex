@@ -16,6 +16,7 @@ defmodule ElixirMelbourneWeb.Router do
   scope "/", ElixirMelbourneWeb do
     get "/calendar.ics", CalendarController, :feed
     get "/events/:id/calendar.ics", CalendarController, :event
+    post "/unsubscribe", UnsubscribeController, :create
   end
 
   scope "/", ElixirMelbourneWeb do
@@ -32,6 +33,7 @@ defmodule ElixirMelbourneWeb.Router do
       live "/calendar", CalendarLive
       live "/sign-in/link", MagicLinkLive
       live "/sign-up/github", GitHubSignUpLive
+      live "/unsubscribe", UnsubscribeLive
     end
 
     live_session :guest,

@@ -353,6 +353,166 @@ defmodule ElixirMelbourne.EventsTest do
       assert {:error, :not_draft} = Events.publish_event(co_host, event)
       assert Repo.get!(Event, event.id).state == :cancelled
     end
+
+    test "queues Announcements in chunks of 100 for confirmed Members with Announcements on", %{
+      co_host: co_host,
+      member: member
+    } do
+      others = for _ <- 1..99, do: member_fixture()
+      member_fixture(%{announcements: false})
+      member_fixture(%{confirmed_at: nil})
+      expected = [co_host.member.id, member.member.id | Enum.map(others, & &1.id)]
+      event = event_fixture()
+
+      assert {:ok, _} = Events.publish_event(co_host, event)
+
+      assert [first, second] =
+               [worker: EmailWorker]
+               |> all_enqueued()
+               |> Enum.sort_by(& &1.scheduled_at, DateTime)
+
+      assert length(first.args["member_ids"]) == 100
+      assert length(second.args["member_ids"]) == 1
+
+      assert Enum.sort(first.args["member_ids"] ++ second.args["member_ids"]) ==
+               Enum.sort(expected)
+
+      assert %{"email" => "announcement", "event_id" => event_id} = first.args
+      assert event_id == event.id
+      assert DateTime.diff(second.scheduled_at, first.scheduled_at) in 1..3
+    end
+
+    test "editing a Published Event queues no Announcement", %{co_host: co_host} do
+      assert {:ok, published} = Events.publish_event(co_host, event_fixture())
+      Repo.delete_all(Oban.Job)
+
+      assert {:ok, _} = Events.update_event(co_host, published, %{title: "Renamed"})
+
+      refute_enqueued(worker: EmailWorker)
+    end
+
+    test "a refused publish queues nothing", %{co_host: co_host, member: member} do
+      draft = event_fixture()
+      cancelled = event_fixture(%{state: :cancelled})
+
+      assert {:error, :not_co_host} = Events.publish_event(member, draft)
+      assert {:error, :not_draft} = Events.publish_event(co_host, cancelled)
+
+      refute_enqueued(worker: EmailWorker)
+    end
+  end
+
+  describe "enqueue_reminders!/1" do
+    defp melbourne(naive) do
+      {:ok, utc} = naive |> NaiveDateTime.from_iso8601!() |> MelbourneTime.to_utc()
+      utc
+    end
+
+    defp event_at(naive, attrs \\ %{}) do
+      starts_at = melbourne(naive)
+
+      event_fixture(
+        Map.merge(
+          %{
+            state: :published,
+            published_at: melbourne("2027-03-01 12:00:00"),
+            starts_at: starts_at,
+            ends_at: DateTime.add(starts_at, 2, :hour)
+          },
+          attrs
+        )
+      )
+    end
+
+    defp reminder_jobs, do: all_enqueued(worker: EmailWorker)
+
+    test "queues Events that start tomorrow in Melbourne across the end of daylight saving" do
+      now = melbourne("2027-04-03 09:00:00")
+      after_midnight = event_at("2027-04-04 00:30:00")
+      evening = event_at("2027-04-04 23:30:00")
+      today = event_at("2027-04-03 18:00:00")
+      day_after = event_at("2027-04-05 00:30:00")
+
+      for event <- [after_midnight, evening, today, day_after] do
+        rsvp_fixture(event, member_fixture(), :going)
+      end
+
+      assert :ok = Events.enqueue_reminders!(now)
+
+      queued = reminder_jobs() |> Enum.map(& &1.args["event_id"]) |> Enum.sort()
+      assert queued == Enum.sort([after_midnight.id, evening.id])
+      assert Enum.all?(reminder_jobs(), &(&1.args["date"] == "2027-04-04"))
+    end
+
+    test "queues Events that start tomorrow in Melbourne across the start of daylight saving" do
+      now = melbourne("2026-10-03 09:00:00")
+
+      tomorrow =
+        event_at("2026-10-04 19:00:00", %{published_at: melbourne("2026-09-01 12:00:00")})
+
+      rsvp_fixture(tomorrow, member_fixture(), :maybe)
+
+      assert :ok = Events.enqueue_reminders!(now)
+
+      assert [%{args: %{"event_id" => id}}] = reminder_jobs()
+      assert id == tomorrow.id
+    end
+
+    test "skips Drafts and Cancelled Events" do
+      now = melbourne("2027-04-03 09:00:00")
+
+      for state <- [:draft, :cancelled] do
+        event = event_at("2027-04-04 18:00:00", %{state: state})
+        rsvp_fixture(event, member_fixture(), :going)
+      end
+
+      assert :ok = Events.enqueue_reminders!(now)
+
+      assert reminder_jobs() == []
+    end
+
+    test "queues one job per 100 Going or Maybe Members, once however often it runs" do
+      now = melbourne("2027-04-03 09:00:00")
+      event = event_at("2027-04-04 18:00:00")
+      for _ <- 1..100, do: rsvp_fixture(event, member_fixture(), :going)
+      maybe = member_fixture()
+      rsvp_fixture(event, maybe, :maybe)
+      rsvp_fixture(event, member_fixture(), :not_going)
+
+      assert :ok = Events.enqueue_reminders!(now)
+      assert :ok = Events.enqueue_reminders!(now)
+
+      jobs = reminder_jobs()
+      assert Enum.sort(Enum.map(jobs, &length(&1.args["member_ids"]))) == [1, 100]
+      assert Enum.sort(Enum.map(jobs, & &1.args["chunk"])) == [0, 1]
+      assert maybe.id in Enum.flat_map(jobs, & &1.args["member_ids"])
+    end
+
+    test "a second sweep after an RSVP changed still queues one job per chunk" do
+      now = melbourne("2027-04-03 09:00:00")
+      event = event_at("2027-04-04 18:00:00")
+      rsvps = for _ <- 1..101, do: rsvp_fixture(event, member_fixture(), :going)
+
+      assert :ok = Events.enqueue_reminders!(now)
+
+      rsvps |> hd() |> Ecto.Changeset.change(state: :not_going) |> Repo.update!()
+      assert :ok = Events.enqueue_reminders!(now)
+
+      assert Enum.sort(Enum.map(reminder_jobs(), & &1.args["chunk"])) == [0, 1]
+    end
+
+    test "skips an Event Published after 9am Melbourne time on the day of the sweep" do
+      now = melbourne("2027-04-03 09:00:00")
+      before = event_at("2027-04-04 18:00:00", %{published_at: melbourne("2027-04-03 08:59:59")})
+      on_time = event_at("2027-04-04 19:00:00", %{published_at: melbourne("2027-04-03 09:00:00")})
+      late = event_at("2027-04-04 20:00:00", %{published_at: melbourne("2027-04-03 09:00:01")})
+      for event <- [before, on_time, late], do: rsvp_fixture(event, member_fixture(), :going)
+
+      assert :ok = Events.enqueue_reminders!(now)
+
+      queued = reminder_jobs() |> Enum.map(& &1.args["event_id"]) |> Enum.sort()
+      assert queued == Enum.sort([before.id, on_time.id])
+    end
   end
 
   describe "cancel_event/2" do
