@@ -53,7 +53,7 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
       assert has_element?(view, "h2#welcome")
       assert has_element?(view, ~s(#all-events-link[href="/events"]))
       assert has_element?(view, "#next-event", "Fed Square Hub")
-      assert has_element?(view, ~s(#next-event-link[href="/events/#{next.id}"]))
+      assert has_element?(view, ~s(#next-event-link[href="/events/#{next.slug}"]))
       refute has_element?(view, "#next-event-empty")
       assert has_element?(view, "#other-events #event-card-#{later.id}", "December social")
       refute has_element?(view, "#other-events #event-card-#{next.id}")
@@ -95,7 +95,7 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
       {:ok, view, _html} = live(conn, ~p"/")
 
       assert has_element?(view, "#next-event h1", published.title)
-      assert has_element?(view, ~s(#next-event-link[href="/events/#{published.id}"]))
+      assert has_element?(view, ~s(#next-event-link[href="/events/#{published.slug}"]))
       refute has_element?(view, "#event-card-#{draft.id}")
       refute has_element?(view, "#other-events")
     end
@@ -361,7 +361,7 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
           ends_at: ~U[2026-11-18 10:00:00Z]
         })
 
-      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.slug}")
 
       assert has_element?(view, "#event-title", "November meetup")
       assert has_element?(view, "#event-when", "Wednesday 18 November 2026, 6:00pm to 9:00pm")
@@ -385,7 +385,7 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
     test "omits the stream link, map link and access notes when unset", %{conn: conn} do
       event = upcoming()
 
-      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.slug}")
 
       refute has_element?(view, "#event-stream")
       refute has_element?(view, "#event-map")
@@ -410,7 +410,7 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
       lightning = talk_fixture(event, %{title: "Pattern matching", length: :lightning})
       other = talk_fixture(upcoming(), %{title: "Elsewhere"})
 
-      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.slug}")
 
       assert has_element?(
                view,
@@ -437,7 +437,7 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
     test "says so when the Event has no Talks", %{conn: conn} do
       event = upcoming()
 
-      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.slug}")
 
       assert has_element?(view, "#no-talks", "No Talks at this Event.")
     end
@@ -445,7 +445,7 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
     test "a Past Event is still shown", %{conn: conn} do
       event = past(%{title: "Already happened"})
 
-      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.slug}")
 
       assert has_element?(view, "#event-title", "Already happened")
     end
@@ -454,7 +454,7 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
       event =
         upcoming(%{state: :cancelled, stream_url: "https://stream.example.com/live"})
 
-      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.slug}")
 
       assert has_element?(
                view,
@@ -472,7 +472,7 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
       event = upcoming(%{state: :cancelled})
       talk = talk_fixture(event, %{title: "Still happening in spirit"})
 
-      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.slug}")
       assert has_element?(view, "#talk-link-#{talk.id}", "Still happening in spirit")
 
       {:ok, talk_view, _html} =
@@ -484,7 +484,7 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
     test "a Published Event offers Add to calendar", %{conn: conn} do
       event = upcoming()
 
-      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.slug}")
 
       assert has_element?(view, ~s(#add-to-calendar[href="/events/#{event.id}/calendar.ics"]))
     end
@@ -492,7 +492,7 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
     test "a Cancelled Event does not offer Add to calendar", %{conn: conn} do
       event = upcoming(%{state: :cancelled})
 
-      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.slug}")
 
       refute has_element?(view, "#add-to-calendar")
     end
@@ -501,7 +501,7 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
       draft = event_fixture()
       conn = log_in_member(conn, member_fixture(%{co_host: true}))
 
-      {:ok, view, _html} = live(conn, ~p"/events/#{draft.id}")
+      {:ok, view, _html} = live(conn, ~p"/events/#{draft.slug}")
 
       refute has_element?(view, "#add-to-calendar")
     end
@@ -509,7 +509,7 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
     test "a Published Event has no cancelled notice", %{conn: conn} do
       event = upcoming()
 
-      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.slug}")
 
       refute has_element?(view, "#event-cancelled")
     end
@@ -517,24 +517,77 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
     test "a Draft is a 404 for a visitor and a non-Co-host Member", %{conn: conn} do
       draft = event_fixture()
 
-      assert_raise Ecto.NoResultsError, fn -> live(conn, ~p"/events/#{draft.id}") end
+      assert_raise Ecto.NoResultsError, fn -> live(conn, ~p"/events/#{draft.slug}") end
 
       member_conn = log_in_member(conn, member_fixture())
-      assert_raise Ecto.NoResultsError, fn -> live(member_conn, ~p"/events/#{draft.id}") end
+      assert_raise Ecto.NoResultsError, fn -> live(member_conn, ~p"/events/#{draft.slug}") end
     end
 
     test "a Co-host sees a Draft with its badge", %{conn: conn} do
       draft = event_fixture(%{title: "Work in progress"})
       conn = log_in_member(conn, member_fixture(%{co_host: true}))
 
-      {:ok, view, _html} = live(conn, ~p"/events/#{draft.id}")
+      {:ok, view, _html} = live(conn, ~p"/events/#{draft.slug}")
 
       assert has_element?(view, "#event-title", "Work in progress")
       assert has_element?(view, "#event-draft-badge", "Draft")
     end
 
-    test "an unknown id is a 404", %{conn: conn} do
+    test "an unknown id or slug is a 404", %{conn: conn} do
       assert_raise Ecto.NoResultsError, fn -> live(conn, ~p"/events/999999") end
+      assert_raise Ecto.NoResultsError, fn -> live(conn, ~p"/events/no-such-event") end
+    end
+
+    test "renders by slug", %{conn: conn} do
+      upcoming(%{title: "November meetup", slug: "nov-2026"})
+
+      {:ok, view, _html} = live(conn, ~p"/events/nov-2026")
+
+      assert has_element?(view, "#event-title", "November meetup")
+    end
+
+    test "an id redirects to the slug URL", %{conn: conn} do
+      event = upcoming(%{slug: "nov-2026"})
+
+      assert redirected_to(get(conn, ~p"/events/#{event.id}")) == "/events/nov-2026"
+
+      assert {:error, {:redirect, %{to: "/events/nov-2026"}}} =
+               live(conn, ~p"/events/#{event.id}")
+    end
+
+    test "a Draft by id is still a 404 for a visitor and redirects for a Co-host", %{conn: conn} do
+      draft = event_fixture(%{slug: "draft-night"})
+
+      assert_raise Ecto.NoResultsError, fn -> live(conn, ~p"/events/#{draft.id}") end
+
+      co_host_conn = log_in_member(conn, member_fixture(%{co_host: true}))
+
+      assert {:error, {:redirect, %{to: "/events/draft-night"}}} =
+               live(co_host_conn, ~p"/events/#{draft.id}")
+    end
+
+    test "Manage Event shows for a Co-host only", %{conn: conn} do
+      event = upcoming()
+      manage = ~s(#manage-event[href="/co-host/events/#{event.id}"])
+
+      {:ok, view, _html} =
+        live(log_in_member(conn, member_fixture(%{co_host: true})), ~p"/events/#{event.slug}")
+
+      assert has_element?(view, manage)
+
+      {:ok, view, _html} = live(log_in_member(conn, member_fixture()), ~p"/events/#{event.slug}")
+      refute has_element?(view, "#manage-event")
+
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.slug}")
+      refute has_element?(view, "#manage-event")
+    end
+
+    test "the Events list links each card to the slug URL", %{conn: conn} do
+      event = upcoming()
+
+      {:ok, view, _html} = live(conn, ~p"/events")
+
+      assert has_element?(view, ~s(#event-card-#{event.id}[href="/events/#{event.slug}"]))
     end
   end
 
@@ -545,7 +598,7 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/co-host/events/#{event.id}")
 
-      assert has_element?(view, ~s(#view-public-page[href="/events/#{event.id}"]))
+      assert has_element?(view, ~s(#view-public-page[href="/events/#{event.slug}"]))
     end
   end
 end

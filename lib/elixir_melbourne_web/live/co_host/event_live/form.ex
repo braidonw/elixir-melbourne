@@ -87,6 +87,18 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Form do
     |> push_navigate(to: ~p"/co-host/events/#{event.id}")
   end
 
+  defp slug_hint(%Event{state: state}, %Phoenix.HTML.FormField{value: value})
+       when state != :draft do
+    "Fixed once the Event is published, because links to it are already out. Page address: /events/#{value}"
+  end
+
+  defp slug_hint(%Event{}, %Phoenix.HTML.FormField{value: value}) when value in [nil, ""] do
+    "Left blank, it is generated from the start month."
+  end
+
+  defp slug_hint(%Event{}, %Phoenix.HTML.FormField{value: value}),
+    do: "Page address: /events/#{value}"
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -105,6 +117,16 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Form do
         </p>
         <.form for={@form} id="event-form" phx-change="validate" phx-submit="save">
           <.input field={@form[:title]} type="text" label="Title" />
+          <.input
+            field={@form[:slug]}
+            type="text"
+            label="URL slug"
+            readonly={@event.state != :draft}
+            autocomplete="off"
+          />
+          <p id="slug-hint" class="-mt-1 mb-2 text-sm text-muted">
+            {slug_hint(@event, @form[:slug])}
+          </p>
           <.input field={@form[:description]} type="textarea" label="Description" rows="8" />
           <.input
             field={@form[:starts_at_local]}

@@ -25,7 +25,7 @@ defmodule ElixirMelbourneWeb.Router do
     live_session :default, on_mount: [{ElixirMelbourneWeb.MemberAuth, :mount_current_scope}] do
       live "/", HomeLive
       live "/events", EventLive.Index
-      live "/events/:id", EventLive.Show
+      live "/events/:slug", EventLive.Show
       live "/talks", TalkLive.Index
       live "/talks/:id", TalkLive.Show
       live "/code-of-conduct", CodeOfConductLive

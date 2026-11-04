@@ -223,6 +223,66 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
       assert Repo.aggregate(Event, :count) == 0
     end
 
+    test "the new Event form generates a blank slug from the date", %{conn: conn} do
+      venue = venue_fixture()
+      {:ok, view, _html} = live(conn, ~p"/co-host/events/new")
+
+      assert has_element?(view, "label", "URL slug")
+      assert has_element?(view, "#slug-hint", "generated from the start month")
+
+      view |> form("#event-form", event: %{title: "T", slug: ""}) |> render_change()
+      assert has_element?(view, "#slug-hint", "generated from the start month")
+
+      {:ok, show, _html} =
+        view
+        |> form("#event-form",
+          event: %{
+            title: "November meetup",
+            description: "D",
+            starts_at_local: "2026-11-18T18:00",
+            ends_at_local: "2026-11-18T21:00",
+            venue_id: venue.id
+          }
+        )
+        |> render_submit()
+        |> follow_redirect(conn)
+
+      assert has_element?(show, "#view-public-page[href=\"/events/nov-2026\"]")
+    end
+
+    test "a Draft's slug is editable and a Published Event's is read-only", %{conn: conn} do
+      draft = event_fixture(%{slug: "draft-night"})
+
+      {:ok, view, _html} = live(conn, ~p"/co-host/events/#{draft.id}/edit")
+      assert has_element?(view, "#event_slug[value=draft-night]:not([readonly])")
+      assert has_element?(view, "#slug-hint", "/events/draft-night")
+
+      view |> form("#event-form", event: %{slug: "renamed-night"}) |> render_submit()
+      assert Repo.get!(Event, draft.id).slug == "renamed-night"
+
+      published = event_fixture(%{state: :published, slug: "live-night"})
+
+      {:ok, view, _html} = live(conn, ~p"/co-host/events/#{published.id}/edit")
+      assert has_element?(view, "#event_slug[readonly]")
+      assert has_element?(view, "#slug-hint", "Fixed once the Event is published")
+      assert has_element?(view, "#slug-hint", "/events/live-night")
+    end
+
+    test "a bad slug shows an error", %{conn: conn} do
+      draft = event_fixture(%{slug: "draft-night"})
+      {:ok, view, _html} = live(conn, ~p"/co-host/events/#{draft.id}/edit")
+
+      view |> form("#event-form", event: %{slug: "Bad Slug"}) |> render_submit()
+
+      assert has_element?(
+               view,
+               "#event-form",
+               "use lowercase letters, numbers and single hyphens"
+             )
+
+      assert Repo.get!(Event, draft.id).slug == "draft-night"
+    end
+
     test "the form points at the Venue page when there are no Venues", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/co-host/events/new")
 

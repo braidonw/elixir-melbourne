@@ -43,7 +43,7 @@ defmodule ElixirMelbourneWeb.TalkLive.Show do
         <.link
           :if={!@event_hidden?}
           id="talk-event-link"
-          navigate={~p"/events/#{@talk.event.id}"}
+          navigate={~p"/events/#{@talk.event.slug}"}
           class="inline-flex min-h-11 items-center font-semibold"
         >
           From {@talk.event.title}, {EventTime.date(@talk.event.starts_at)}

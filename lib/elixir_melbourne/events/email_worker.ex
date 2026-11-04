@@ -353,6 +353,6 @@ defmodule ElixirMelbourne.Events.EmailWorker do
   end
 
   defp venue_line(event), do: "#{event.venue.name}, #{event.venue.address}"
-  defp event_url(event), do: url(~p"/events/#{event.id}")
+  defp event_url(event), do: url(~p"/events/#{event.slug}")
   defp single_line(text), do: String.replace(text, ~r/\s+/, " ")
 end

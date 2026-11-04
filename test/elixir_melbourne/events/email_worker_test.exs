@@ -63,7 +63,7 @@ defmodule ElixirMelbourne.Events.EmailWorkerTest do
         assert email.to == [{"", member.email}]
         assert email.from == @from
         assert email.subject == "Your RSVP for Big night"
-        assert email.text_body =~ "/events/#{event.id}"
+        assert email.text_body =~ "/events/#{event.slug}"
         assert email.text_body =~ "Hub, 1 Collins Street"
 
         assert [attachment] = email.attachments
@@ -137,7 +137,7 @@ defmodule ElixirMelbourne.Events.EmailWorkerTest do
         assert email.from == @from
         assert email.subject == "Changed: Big night"
         assert email.text_body =~ "Hub, 1 Collins Street"
-        assert email.text_body =~ "/events/#{ctx.event.id}"
+        assert email.text_body =~ "/events/#{ctx.event.slug}"
         assert email.attachments == []
       end
     end
@@ -154,7 +154,7 @@ defmodule ElixirMelbourne.Events.EmailWorkerTest do
       for email <- [first, second] do
         assert email.from == @from
         assert email.subject == "Cancelled: Big night"
-        assert email.text_body =~ "/events/#{ctx.event.id}"
+        assert email.text_body =~ "/events/#{ctx.event.slug}"
       end
     end
 
@@ -231,7 +231,7 @@ defmodule ElixirMelbourne.Events.EmailWorkerTest do
         assert email.from == @from
         assert email.subject == "New event: Big night"
         assert email.text_body =~ "Where: Hub\n"
-        assert email.text_body =~ "/events/#{event.id}"
+        assert email.text_body =~ "/events/#{event.slug}"
         assert email.text_body =~ "Elixir Melbourne"
         refute email.text_body =~ "Collins Street"
       end
@@ -372,7 +372,7 @@ defmodule ElixirMelbourne.Events.EmailWorkerTest do
         assert email.subject == "Tomorrow: Big night"
         assert email.text_body =~ "Where: Hub, 1 Collins Street"
         assert email.text_body =~ "Access: Ring bell 4"
-        assert email.text_body =~ "/events/#{ctx.event.id}"
+        assert email.text_body =~ "/events/#{ctx.event.slug}"
         assert email.text_body =~ "Elixir Melbourne"
       end
 

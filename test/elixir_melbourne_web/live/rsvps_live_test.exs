@@ -16,11 +16,11 @@ defmodule ElixirMelbourneWeb.RsvpsLiveTest do
     Repo.update_all(from(e in Event, where: e.id == ^event.id), set: [starts_at: past])
   end
 
-  for {name, path} <- [home: "/", event: "/events/:id"] do
+  for {name, path} <- [home: "/", event: "/events/:slug"] do
     describe "#{name} RSVP panel" do
       setup do
         event = event_fixture(%{state: :published})
-        %{event: event, path: String.replace(unquote(path), ":id", to_string(event.id))}
+        %{event: event, path: String.replace(unquote(path), ":slug", event.slug)}
       end
 
       test "a Member changes their answer and the totals follow", ctx do
@@ -127,7 +127,7 @@ defmodule ElixirMelbourneWeb.RsvpsLiveTest do
     draft = event_fixture()
     conn = log_in_member(conn, member_fixture(%{co_host: true}))
 
-    {:ok, view, _html} = live(conn, ~p"/events/#{draft.id}")
+    {:ok, view, _html} = live(conn, ~p"/events/#{draft.slug}")
 
     assert has_element?(view, "#rsvp-closed")
     refute has_element?(view, "#rsvp-going")
