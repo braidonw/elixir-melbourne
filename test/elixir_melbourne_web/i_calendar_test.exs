@@ -26,6 +26,7 @@ defmodule ElixirMelbourneWeb.ICalendarTest do
     struct!(
       %Event{
         id: 7,
+        slug: "nov-2026",
         title: "November meetup",
         description: "Talks and pizza.",
         state: :published,
@@ -93,10 +94,10 @@ defmodule ElixirMelbourneWeb.ICalendarTest do
                  "DTSTAMP:20261001T030405Z",
                  "DTSTART:20261118T070000Z",
                  "DTEND:20261118T100000Z",
-                 "SUMMARY:November meetup",
+                 "SUMMARY:Elixir Melbourne: November meetup",
                  "LOCATION:Fed Square Hub\\, Federation Square\\, Melbourne VIC 3001",
-                 "URL:http://localhost:4000/events/7",
-                 "DESCRIPTION:http://localhost:4000/events/7",
+                 "URL:http://localhost:4000/events/nov-2026",
+                 "DESCRIPTION:http://localhost:4000/events/nov-2026",
                  "STATUS:CONFIRMED",
                  "END:VEVENT",
                  "END:VCALENDAR",
@@ -107,7 +108,12 @@ defmodule ElixirMelbourneWeb.ICalendarTest do
   end
 
   test "a multi-Event feed is valid iCalendar" do
-    ics = ICalendar.render([event(), event(%{id: 8, title: "Social"}), event(%{id: 9})])
+    ics =
+      ICalendar.render([
+        event(),
+        event(%{id: 8, slug: "social", title: "Social"}),
+        event(%{id: 9, slug: "nov-2026-2"})
+      ])
 
     assert_valid(ics)
     assert length(Regex.scan(~r/^BEGIN:VEVENT\r$/m, ics)) == 3
@@ -128,7 +134,10 @@ defmodule ElixirMelbourneWeb.ICalendarTest do
       ])
 
     assert_valid(ics)
-    assert ics =~ "SUMMARY:Elixir\\, OTP\\; and C:\\\\temp\\nsecond\\nthird\\nfourth\r\n"
+
+    assert property(ics, "SUMMARY") ==
+             "Elixir Melbourne: Elixir\\, OTP\\; and C:\\\\temp\\nsecond\\nthird\\nfourth"
+
     assert ics =~ "LOCATION:Hall\\; East\\, 1 A St\\,\\nMelbourne\r\n"
   end
 
@@ -138,15 +147,24 @@ defmodule ElixirMelbourneWeb.ICalendarTest do
 
     assert_valid(ics)
     assert Enum.any?(lines(ics), &String.starts_with?(&1, " "))
-    assert property(ics, "SUMMARY") == title
+    assert property(ics, "SUMMARY") == "Elixir Melbourne: " <> title
   end
 
   test "a Cancelled Event is marked cancelled and prefixed" do
     ics = ICalendar.render([event(%{state: :cancelled})])
 
     assert ics =~ "STATUS:CANCELLED\r\n"
-    assert ics =~ "SUMMARY:Cancelled: November meetup\r\n"
+    assert ics =~ "SUMMARY:Cancelled: Elixir Melbourne: November meetup\r\n"
     refute ics =~ "STATUS:CONFIRMED"
+  end
+
+  test "a title already starting with Elixir Melbourne is not prefixed twice" do
+    for title <- ["Elixir Melbourne November", "elixir melbourne: Social"] do
+      assert property(ICalendar.render([event(%{title: title})]), "SUMMARY") == title
+    end
+
+    ics = ICalendar.render([event(%{state: :cancelled, title: "Elixir Melbourne November"})])
+    assert property(ics, "SUMMARY") == "Cancelled: Elixir Melbourne November"
   end
 
   test "DTSTAMP follows the later of the Event and Venue edits" do

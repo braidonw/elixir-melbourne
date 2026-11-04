@@ -27,7 +27,7 @@ defmodule ElixirMelbourneWeb.ICalendar do
   end
 
   defp event_lines(%Event{} = event) do
-    event_url = url(~p"/events/#{event.id}")
+    event_url = url(~p"/events/#{event.slug}")
 
     [
       "BEGIN:VEVENT",
@@ -46,8 +46,16 @@ defmodule ElixirMelbourneWeb.ICalendar do
 
   defp last_modified(event), do: Enum.max([event.updated_at, event.venue.updated_at], DateTime)
 
-  defp summary(%Event{state: :cancelled, title: title}), do: "Cancelled: " <> title
-  defp summary(%Event{title: title}), do: title
+  defp summary(%Event{state: :cancelled} = event), do: "Cancelled: " <> prefixed_title(event)
+  defp summary(%Event{} = event), do: prefixed_title(event)
+
+  defp prefixed_title(%Event{title: title}) do
+    if String.starts_with?(String.downcase(title), "elixir melbourne") do
+      title
+    else
+      "Elixir Melbourne: " <> title
+    end
+  end
 
   defp status(%Event{state: :cancelled}), do: "CANCELLED"
   defp status(%Event{state: :published}), do: "CONFIRMED"
