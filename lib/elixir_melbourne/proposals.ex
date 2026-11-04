@@ -239,10 +239,10 @@ defmodule ElixirMelbourne.Proposals do
   end
 
   @doc """
-  Deletes a leaving Member's Proposals, except Scheduled ones that still have a Talk, and clears the notes on those.
+  Deletes a leaving Member's Proposals except Scheduled ones that still have a Talk, then clears the Co-host notes on the ones kept.
   """
-  @spec delete_unscheduled_for_member!(integer()) :: :ok
-  def delete_unscheduled_for_member!(member_id) do
+  @spec delete_unscheduled_and_clear_notes!(integer()) :: :ok
+  def delete_unscheduled_and_clear_notes!(member_id) do
     Repo.delete_all(
       from p in Proposal,
         where: p.member_id == ^member_id,

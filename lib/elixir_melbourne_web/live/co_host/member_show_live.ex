@@ -22,6 +22,9 @@ defmodule ElixirMelbourneWeb.CoHost.MemberShowLive do
 
       {:error, :not_co_host} ->
         {:noreply, MemberAuth.refuse_not_co_host(socket)}
+
+      {:error, :member_left} ->
+        {:noreply, put_flash(socket, :error, "That Member has left.")}
     end
   end
 

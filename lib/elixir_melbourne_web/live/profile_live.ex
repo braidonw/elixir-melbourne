@@ -37,6 +37,9 @@ defmodule ElixirMelbourneWeb.ProfileLive do
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, :form, to_form(changeset, as: :member))}
+
+      {:error, :member_left} ->
+        {:noreply, redirect(socket, to: ~p"/")}
     end
   end
 
@@ -51,6 +54,9 @@ defmodule ElixirMelbourneWeb.ProfileLive do
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, :preferences_form, to_form(changeset, as: :email_preferences))}
+
+      {:error, :member_left} ->
+        {:noreply, redirect(socket, to: ~p"/")}
     end
   end
 

@@ -162,14 +162,14 @@ defmodule ElixirMelbourne.Accounts.LeaveTest do
 
     test "works when someone already signed up with the placeholder-like email" do
       member = member_fixture()
+      lookalike = "former-#{member.id}@example.com"
 
-      Accounts.sign_up(%{
-        "email" => "former-#{member.id}@example.com",
-        "display_name" => "Sneaky"
-      })
+      assert Accounts.sign_up(%{"email" => lookalike, "display_name" => "Sneaky"}) == :ok
+      sneaky = Repo.get_by!(Member, email: lookalike)
 
       assert {:ok, _} = leave(member)
       assert Repo.get!(Member, member.id).email == "former-#{member.id}"
+      assert Repo.get!(Member, sneaky.id).left_at == nil
     end
 
     test "the old email gets no sign-in link and signs up as a new Member" do
@@ -212,6 +212,47 @@ defmodule ElixirMelbourne.Accounts.LeaveTest do
       assert Events.list_attendees(viewer, event) == %{going: [], maybe: []}
       assert Accounts.list_directory_members(viewer, nil) == []
       refute Enum.any?(Accounts.list_members(), &(&1.id == member.id))
+    end
+  end
+
+  describe "after leaving" do
+    setup do
+      member = full_member()
+      scope = Scope.for_member(member)
+      {:ok, _} = Accounts.leave(scope)
+      %{member: member, scope: scope}
+    end
+
+    test "update_profile/2 refuses and writes nothing", %{member: member, scope: scope} do
+      assert Accounts.update_profile(scope, %{"display_name" => "Ada", "visible" => "true"}) ==
+               {:error, :member_left}
+
+      assert %Member{display_name: "Former Member", visible: false} =
+               Repo.get!(Member, member.id)
+    end
+
+    test "update_email_preferences/2 refuses and writes nothing", %{
+      member: member,
+      scope: scope
+    } do
+      assert Accounts.update_email_preferences(scope, %{"announcements" => "true"}) ==
+               {:error, :member_left}
+
+      assert %Member{announcements: false} = Repo.get!(Member, member.id)
+    end
+
+    test "grant_co_host/2 refuses", %{member: member} do
+      actor = Scope.for_member(member_fixture(%{co_host: true}))
+
+      assert Accounts.grant_co_host(actor, member) == {:error, :member_left}
+      refute Repo.get!(Member, member.id).co_host
+    end
+
+    test "list_co_hosts/0 leaves them out", %{member: member} do
+      Repo.update_all(from(m in Member, where: m.id == ^member.id), set: [co_host: true])
+      current = member_fixture(%{co_host: true})
+
+      assert Enum.map(Accounts.list_co_hosts(), & &1.id) == [current.id]
     end
   end
 end

@@ -87,6 +87,17 @@ defmodule ElixirMelbourneWeb.CoHost.MembersLiveTest do
       assert Repo.get!(Member, member.id).co_host
     end
 
+    test "refuses to make a Member who has left a Co-host", %{conn: conn} do
+      member = member_fixture()
+      {:ok, view, _html} = live(conn, ~p"/co-host/members/#{member.id}")
+      {:ok, _} = Accounts.leave(Scope.for_member(member))
+
+      view |> element("#grant-co-host") |> render_click()
+
+      assert has_element?(view, "#flash-error", "That Member has left.")
+      refute Repo.get!(Member, member.id).co_host
+    end
+
     test "revokes another Co-host's flag and disconnects their sessions", %{conn: conn} do
       member = member_fixture(%{co_host: true})
       token = Accounts.generate_member_session_token(member)

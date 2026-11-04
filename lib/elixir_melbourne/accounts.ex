@@ -218,24 +218,33 @@ defmodule ElixirMelbourne.Accounts do
 
   @doc """
   Updates the signed-in Member's own profile, loading the Member fresh from the database.
+
+  A Member who has left is refused with `{:error, :member_left}`.
   """
-  @spec update_profile(Scope.t(), map()) :: {:ok, Member.t()} | {:error, Changeset.t()}
+  @spec update_profile(Scope.t(), map()) ::
+          {:ok, Member.t()} | {:error, Changeset.t() | :member_left}
   def update_profile(%Scope{member: %Member{id: id}}, attrs) do
-    Member
-    |> Repo.get!(id)
-    |> Member.profile_changeset(attrs)
-    |> Repo.update()
+    update_active_member(id, &Member.profile_changeset(&1, attrs))
   end
 
   @doc """
   Updates the signed-in Member's own Announcement and Reminder preferences, loading the Member fresh from the database.
+
+  A Member who has left is refused with `{:error, :member_left}`.
   """
-  @spec update_email_preferences(Scope.t(), map()) :: {:ok, Member.t()} | {:error, Changeset.t()}
+  @spec update_email_preferences(Scope.t(), map()) ::
+          {:ok, Member.t()} | {:error, Changeset.t() | :member_left}
   def update_email_preferences(%Scope{member: %Member{id: id}}, attrs) do
-    Member
-    |> Repo.get!(id)
-    |> Member.email_preferences_changeset(attrs)
-    |> Repo.update()
+    update_active_member(id, &Member.email_preferences_changeset(&1, attrs))
+  end
+
+  defp update_active_member(id, build_changeset) do
+    Repo.transact(fn ->
+      case Repo.get!(Member, id) do
+        %Member{left_at: nil} = member -> member |> build_changeset.() |> Repo.update()
+        %Member{} -> {:error, :member_left}
+      end
+    end)
   end
 
   @spec change_email_preferences(Member.t(), map()) :: Changeset.t()
@@ -262,11 +271,15 @@ defmodule ElixirMelbourne.Accounts do
     end)
   end
 
+  defp all_tokens_query(%Member{id: member_id}) do
+    from t in MemberToken, where: t.member_id == ^member_id
+  end
+
   defp leave!(%Member{id: id, display_name: display_name} = member) do
     Events.anonymise_speakers!(id, display_name)
-    Proposals.delete_unscheduled_for_member!(id)
+    Proposals.delete_unscheduled_and_clear_notes!(id)
     session_tokens = list_session_tokens(member)
-    Repo.delete_all(from t in MemberToken, where: t.member_id == ^id)
+    Repo.delete_all(all_tokens_query(member))
     member |> Member.leave_changeset() |> Repo.update!()
     session_tokens
   end
@@ -322,13 +335,20 @@ defmodule ElixirMelbourne.Accounts do
   ## Co-hosts
 
   @doc """
-  Grants the Co-host flag. Only a Co-host may do this, checked against the database.
+  Grants the Co-host flag. Only a Co-host may do this, checked against the database. A Member who has left is refused.
   """
-  @spec grant_co_host(Scope.t(), Member.t()) :: {:ok, Member.t()} | {:error, :not_co_host}
-  def grant_co_host(%Scope{} = actor, %Member{} = member) do
+  @spec grant_co_host(Scope.t(), Member.t()) ::
+          {:ok, Member.t()} | {:error, :not_co_host | :member_left}
+  def grant_co_host(%Scope{} = actor, %Member{id: id}) do
     Repo.transact(fn ->
       if co_host?(actor) do
-        {:ok, set_co_host!(member, true)}
+        case Repo.get!(Member, id) do
+          %Member{left_at: nil} = member ->
+            {:ok, member |> Changeset.change(co_host: true) |> Repo.update!()}
+
+          %Member{} ->
+            {:error, :member_left}
+        end
       else
         {:error, :not_co_host}
       end
@@ -382,11 +402,11 @@ defmodule ElixirMelbourne.Accounts do
   end
 
   @doc """
-  Lists every Co-host.
+  Lists every Co-host who has not left.
   """
   @spec list_co_hosts() :: [Member.t()]
   def list_co_hosts do
-    Repo.all(from m in Member, where: m.co_host, order_by: m.id)
+    Repo.all(from m in Member, where: m.co_host and is_nil(m.left_at), order_by: m.id)
   end
 
   defp list_session_tokens(%Member{id: id}) do
