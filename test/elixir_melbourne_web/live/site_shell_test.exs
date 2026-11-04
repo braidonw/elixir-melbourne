@@ -4,7 +4,7 @@ defmodule ElixirMelbourneWeb.SiteShellTest do
   import Phoenix.LiveViewTest
 
   describe "home page" do
-    test "renders the welcome and empty state with the navigation and footer", %{conn: conn} do
+    test "renders the hero and empty state with the navigation and footer", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/")
 
       assert has_element?(view, "p", "The Next Event will be announced here.")
