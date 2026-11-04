@@ -168,8 +168,8 @@ defmodule ElixirMelbourne.Events do
     if Changeset.get_change(changeset, :slug) do
       changeset
     else
-      starts_at_local = Changeset.get_change(changeset, :starts_at_local)
-      Changeset.put_change(changeset, :slug, generate_slug(starts_at_local))
+      date_local = Changeset.get_change(changeset, :date_local)
+      Changeset.put_change(changeset, :slug, generate_slug(date_local))
     end
   end
 
@@ -179,8 +179,8 @@ defmodule ElixirMelbourne.Events do
     from e in Event, where: e.slug == ^base or like(e.slug, ^"#{base}-%"), select: e.slug
   end
 
-  defp generate_slug(%NaiveDateTime{} = starts_at_local) do
-    base = starts_at_local |> Calendar.strftime("%b-%Y") |> String.downcase()
+  defp generate_slug(%Date{} = date_local) do
+    base = date_local |> Calendar.strftime("%b-%Y") |> String.downcase()
 
     taken = MapSet.new(Repo.all(slugs_starting_with(base)))
 
@@ -330,21 +330,18 @@ defmodule ElixirMelbourne.Events do
   """
   @spec duplicate_event(Event.t()) :: Event.t()
   def duplicate_event(%Event{} = event) do
+    starts_local = MelbourneTime.to_local(event.starts_at)
+    ends_local = MelbourneTime.to_local(event.ends_at)
+
     %Event{
       title: event.title,
       description: event.description,
       venue_id: event.venue_id,
       stream_url: event.stream_url,
-      starts_at_local: shift_local(event.starts_at),
-      ends_at_local: shift_local(event.ends_at)
+      date_local: starts_local |> DateTime.to_date() |> Date.add(@duplicate_shift_days),
+      starts_time_local: DateTime.to_time(starts_local),
+      ends_time_local: DateTime.to_time(ends_local)
     }
-  end
-
-  defp shift_local(utc) do
-    utc
-    |> MelbourneTime.to_local()
-    |> DateTime.to_naive()
-    |> NaiveDateTime.add(@duplicate_shift_days, :day)
   end
 
   ## Talks

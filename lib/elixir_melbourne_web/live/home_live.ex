@@ -107,7 +107,7 @@ defmodule ElixirMelbourneWeb.HomeLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
       <div class="flex flex-col gap-16">
-        <.welcome :if={!@next_event} next_event?={false} />
+        <.hero />
         <section
           :if={@next_event}
           id="next-event"
@@ -118,9 +118,9 @@ defmodule ElixirMelbourneWeb.HomeLive do
             <span class="badge border-0 bg-accent font-semibold text-accent-content">
               Next Event
             </span>
-            <h1 id="next-event-title" class="text-3xl break-words sm:text-5xl">
+            <h2 id="next-event-title" class="text-3xl break-words sm:text-4xl">
               {@next_event.title}
-            </h1>
+            </h2>
             <p class="text-xl text-muted">
               {EventTime.range(@next_event.starts_at, @next_event.ends_at)}
               <br />
@@ -191,6 +191,7 @@ defmodule ElixirMelbourneWeb.HomeLive do
             class="min-w-0 flex-[1_1_18rem] self-start"
           />
         </section>
+        <.next_event_empty :if={!@next_event} />
         <section
           :if={@other_events?}
           id="other-events"
@@ -239,34 +240,56 @@ defmodule ElixirMelbourneWeb.HomeLive do
             <.talk_card :for={{_id, talk} <- @streams.recent_talks} talk={talk} />
           </div>
         </section>
-        <.welcome :if={@next_event} next_event?={true} />
+        <.about />
       </div>
     </Layouts.app>
     """
   end
 
-  attr :next_event?, :boolean, required: true
-
-  defp welcome(assigns) do
+  defp hero(assigns) do
     ~H"""
-    <section aria-labelledby="welcome" class="flex flex-col gap-6">
-      <h1 :if={!@next_event?} id="welcome" class="text-4xl leading-tight sm:text-6xl">
-        Elixir Melbourne
-      </h1>
-      <h2 :if={@next_event?} id="welcome" class="text-3xl">About Elixir Melbourne</h2>
+    <section id="hero" aria-labelledby="hero-title" class="flex flex-col gap-6">
+      <h1 id="hero-title" class="text-4xl leading-tight sm:text-6xl">Elixir Melbourne</h1>
       <p class="max-w-2xl text-xl text-muted">
-        A free monthly meetup for anyone who writes, learns or is curious about Elixir.
+        For anyone using or interested in Elixir, with a healthy side dose of Erlang. Coders of all levels welcome: newbies, dabblers, everyday users and pros.
       </p>
-      <div
-        :if={!@next_event?}
-        id="next-event-empty"
-        class="card card-border max-w-2xl border-base-300 bg-white"
-      >
-        <div class="card-body items-start">
-          <span class="badge border-0 bg-accent-light font-semibold">Next Event</span>
-          <p class="text-lg">The Next Event will be announced here.</p>
-        </div>
+    </section>
+    """
+  end
+
+  defp next_event_empty(assigns) do
+    ~H"""
+    <div id="next-event-empty" class="card card-border max-w-2xl border-base-300 bg-white">
+      <div class="card-body items-start">
+        <span class="badge border-0 bg-accent-light font-semibold">Next Event</span>
+        <p class="text-lg">The Next Event will be announced here.</p>
       </div>
+    </div>
+    """
+  end
+
+  defp about(assigns) do
+    ~H"""
+    <section id="about" aria-labelledby="about-title" class="flex max-w-2xl flex-col gap-4">
+      <h2 id="about-title" class="text-3xl">About Elixir Melbourne</h2>
+      <p class="text-xl text-muted">
+        Elixir Melbourne is a free monthly meetup. Most nights have Talks from the community, and some are streamed for anyone who can't make it in person. Recorded Talks stay in the <.link
+          id="about-archive-link"
+          navigate={~p"/talks"}
+          class="font-semibold underline"
+        >archive</.link>, so you can catch up on what you missed.
+      </p>
+      <p class="text-xl text-muted">
+        Want to speak? Any Member can <.link
+          id="about-propose-link"
+          href={~p"/propose"}
+          class="font-semibold underline"
+        >propose a Talk</.link>. Every Event runs under our <.link
+          id="about-code-of-conduct-link"
+          navigate={~p"/code-of-conduct"}
+          class="font-semibold underline"
+        >Code of Conduct</.link>.
+      </p>
     </section>
     """
   end

@@ -27,8 +27,9 @@ defmodule ElixirMelbourne.EventsTest do
       %{
         "title" => "November meetup",
         "description" => "Talks and pizza.",
-        "starts_at_local" => "2026-11-18T18:00",
-        "ends_at_local" => "2026-11-18T21:00",
+        "date_local" => "2026-11-18",
+        "starts_time_local" => "18:00",
+        "ends_time_local" => "21:00",
         "venue_id" => venue.id
       },
       overrides
@@ -107,26 +108,31 @@ defmodule ElixirMelbourne.EventsTest do
       assert event.venue_id == venue.id
     end
 
-    test "converts correctly on both sides of a daylight saving change", %{co_host: co_host} do
+    test "converts correctly across a daylight saving change", %{co_host: co_host} do
       venue = venue_fixture()
 
       attrs =
         event_attrs(venue, %{
-          "starts_at_local" => "2026-10-03T18:00",
-          "ends_at_local" => "2026-10-05T18:00"
+          "date_local" => "2026-10-04",
+          "starts_time_local" => "01:00",
+          "ends_time_local" => "04:00"
         })
 
       assert {:ok, event} = Events.create_event(co_host, attrs)
-      assert event.starts_at == ~U[2026-10-03 08:00:00Z]
-      assert event.ends_at == ~U[2026-10-05 07:00:00Z]
+      assert event.starts_at == ~U[2026-10-03 15:00:00Z]
+      assert event.ends_at == ~U[2026-10-03 17:00:00Z]
     end
 
     test "rejects a time skipped by the October spring-forward", %{co_host: co_host} do
-      attrs = event_attrs(venue_fixture(), %{"starts_at_local" => "2026-10-04T02:30"})
+      attrs =
+        event_attrs(venue_fixture(), %{
+          "date_local" => "2026-10-04",
+          "starts_time_local" => "02:30"
+        })
 
       assert {:error, changeset} = Events.create_event(co_host, attrs)
 
-      assert %{starts_at_local: ["falls in a daylight saving change, pick another time"]} =
+      assert %{starts_time_local: ["falls in a daylight saving change, pick another time"]} =
                errors_on(changeset)
 
       assert Repo.aggregate(Event, :count) == 0
@@ -135,23 +141,24 @@ defmodule ElixirMelbourne.EventsTest do
     test "rejects a time repeated by the April fall-back", %{co_host: co_host} do
       attrs =
         event_attrs(venue_fixture(), %{
-          "starts_at_local" => "2026-04-04T20:00",
-          "ends_at_local" => "2026-04-05T02:30"
+          "date_local" => "2026-04-05",
+          "starts_time_local" => "01:00",
+          "ends_time_local" => "02:30"
         })
 
       assert {:error, changeset} = Events.create_event(co_host, attrs)
 
-      assert %{ends_at_local: ["falls in a daylight saving change, pick another time"]} =
+      assert %{ends_time_local: ["falls in a daylight saving change, pick another time"]} =
                errors_on(changeset)
     end
 
     test "rejects an end that is not after the start", %{co_host: co_host} do
       venue = venue_fixture()
 
-      for ends <- ["2026-11-18T17:00", "2026-11-18T18:00"] do
-        attrs = event_attrs(venue, %{"ends_at_local" => ends})
+      for ends <- ["17:00", "18:00"] do
+        attrs = event_attrs(venue, %{"ends_time_local" => ends})
         assert {:error, changeset} = Events.create_event(co_host, attrs)
-        assert %{ends_at_local: ["must be after the start"]} = errors_on(changeset)
+        assert %{ends_time_local: ["must be after the start"]} = errors_on(changeset)
       end
     end
 
@@ -161,8 +168,9 @@ defmodule ElixirMelbourne.EventsTest do
       assert %{
                title: ["can't be blank"],
                description: ["can't be blank"],
-               starts_at_local: ["can't be blank"],
-               ends_at_local: ["can't be blank"],
+               date_local: ["can't be blank"],
+               starts_time_local: ["can't be blank"],
+               ends_time_local: ["can't be blank"],
                venue_id: ["can't be blank"]
              } = errors_on(changeset)
     end
@@ -242,44 +250,96 @@ defmodule ElixirMelbourne.EventsTest do
 
       changeset = Events.change_event(event)
 
-      assert Ecto.Changeset.get_field(changeset, :starts_at_local) == ~N[2026-11-18 18:00:00]
-      assert Ecto.Changeset.get_field(changeset, :ends_at_local) == ~N[2026-11-18 21:00:00]
+      assert Ecto.Changeset.get_field(changeset, :date_local) == ~D[2026-11-18]
+      assert Ecto.Changeset.get_field(changeset, :starts_time_local) == ~T[18:00:00]
+      assert Ecto.Changeset.get_field(changeset, :ends_time_local) == ~T[21:00:00]
     end
 
     test "resubmitting the prefilled times leaves them unchanged", %{co_host: co_host} do
       event = fixed_event()
 
-      attrs = %{"starts_at_local" => "2026-11-18T18:00", "ends_at_local" => "2026-11-18T21:00"}
+      attrs = %{
+        "date_local" => "2026-11-18",
+        "starts_time_local" => "18:00",
+        "ends_time_local" => "21:00"
+      }
 
       assert {:ok, updated} = Events.update_event(co_host, event, attrs)
       assert updated.starts_at == event.starts_at
       assert updated.ends_at == event.ends_at
     end
 
+    test "changing the date moves both the start and the end", %{co_host: co_host} do
+      event = fixed_event()
+
+      assert {:ok, moved} = Events.update_event(co_host, event, %{"date_local" => "2026-11-25"})
+
+      assert moved.starts_at == ~U[2026-11-25 07:00:00Z]
+      assert moved.ends_at == ~U[2026-11-25 10:00:00Z]
+    end
+
+    test "a form-shaped title edit leaves a cross-midnight Event's times alone", %{
+      co_host: co_host
+    } do
+      event =
+        event_fixture(%{starts_at: ~U[2098-12-31 12:00:00Z], ends_at: ~U[2098-12-31 14:00:00Z]})
+
+      for ends <- ["01:00:00", "01:00"] do
+        attrs = %{
+          "title" => "Renamed #{ends}",
+          "date_local" => "2098-12-31",
+          "starts_time_local" => "23:00",
+          "ends_time_local" => ends
+        }
+
+        assert {:ok, updated} = Events.update_event(co_host, event, attrs)
+        assert updated.title == "Renamed #{ends}"
+        assert updated.starts_at == event.starts_at
+        assert updated.ends_at == event.ends_at
+      end
+    end
+
+    test "a start-only edit on a cross-midnight Event puts both times on the start's date", %{
+      co_host: co_host
+    } do
+      event =
+        event_fixture(%{starts_at: ~U[2098-12-31 12:00:00Z], ends_at: ~U[2098-12-31 14:00:00Z]})
+
+      assert {:ok, updated} =
+               Events.update_event(co_host, event, %{"starts_time_local" => "00:30"})
+
+      assert updated.starts_at == ~U[2098-12-30 13:30:00Z]
+      assert updated.ends_at == ~U[2098-12-30 14:00:00Z]
+    end
+
     test "moves the times and rejects a cleared start", %{co_host: co_host} do
       event = fixed_event()
 
       assert {:ok, moved} =
-               Events.update_event(co_host, event, %{"starts_at_local" => "2026-11-18T19:00"})
+               Events.update_event(co_host, event, %{"starts_time_local" => "19:00"})
 
       assert moved.starts_at == ~U[2026-11-18 08:00:00Z]
 
       assert {:error, changeset} =
-               Events.update_event(co_host, event, %{"starts_at_local" => ""})
+               Events.update_event(co_host, event, %{"starts_time_local" => ""})
 
-      assert %{starts_at_local: ["can't be blank"]} = errors_on(changeset)
+      assert %{starts_time_local: ["can't be blank"]} = errors_on(changeset)
     end
 
     test "a daylight saving failure does not add an ordering error", %{co_host: co_host} do
       event =
         event_fixture(%{starts_at: ~U[2026-10-10 07:00:00Z], ends_at: ~U[2026-10-10 10:00:00Z]})
 
-      attrs = %{"starts_at_local" => "2026-10-04T02:30", "ends_at_local" => "2026-10-04T05:00"}
+      attrs = %{
+        "date_local" => "2026-10-04",
+        "starts_time_local" => "02:30",
+        "ends_time_local" => "05:00"
+      }
 
       assert {:error, changeset} = Events.update_event(co_host, event, attrs)
 
       assert errors_on(changeset) == %{
-               starts_at_local: ["falls in a daylight saving change, pick another time"]
+               starts_time_local: ["falls in a daylight saving change, pick another time"]
              }
     end
 
@@ -610,8 +670,9 @@ defmodule ElixirMelbourne.EventsTest do
 
       copy = Events.duplicate_event(original)
 
-      assert copy.starts_at_local == ~N[2026-10-22 18:00:00]
-      assert copy.ends_at_local == ~N[2026-10-22 21:00:00]
+      assert copy.date_local == ~D[2026-10-22]
+      assert copy.starts_time_local == ~T[18:00:00]
+      assert copy.ends_time_local == ~T[21:00:00]
     end
 
     test "saving the copy creates a Draft at the shifted Melbourne time", %{co_host: co_host} do
@@ -627,8 +688,9 @@ defmodule ElixirMelbourne.EventsTest do
         "title" => copy.title,
         "description" => copy.description,
         "venue_id" => copy.venue_id,
-        "starts_at_local" => NaiveDateTime.to_iso8601(copy.starts_at_local),
-        "ends_at_local" => NaiveDateTime.to_iso8601(copy.ends_at_local)
+        "date_local" => Date.to_iso8601(copy.date_local),
+        "starts_time_local" => Time.to_iso8601(copy.starts_time_local),
+        "ends_time_local" => Time.to_iso8601(copy.ends_time_local)
       }
 
       assert {:ok, saved} = Events.create_event(co_host, attrs)
@@ -652,7 +714,11 @@ defmodule ElixirMelbourne.EventsTest do
     end
 
     test "use the Melbourne month, not the UTC one", %{co_host: co_host} do
-      attrs = %{"starts_at_local" => "2026-12-01T10:30", "ends_at_local" => "2026-12-01T12:00"}
+      attrs = %{
+        "date_local" => "2026-12-01",
+        "starts_time_local" => "10:30",
+        "ends_time_local" => "12:00"
+      }
 
       assert {:ok, %Event{slug: "dec-2026", starts_at: ~U[2026-11-30 23:30:00Z]}} =
                create_with(co_host, attrs)
@@ -731,10 +797,7 @@ defmodule ElixirMelbourne.EventsTest do
       assert event.slug == "nov-2026"
 
       assert {:ok, updated} =
-               Events.update_event(co_host, event, %{
-                 "starts_at_local" => "2026-12-09T18:00",
-                 "ends_at_local" => "2026-12-09T21:00"
-               })
+               Events.update_event(co_host, event, %{"date_local" => "2026-12-09"})
 
       assert updated.slug == "nov-2026"
     end
@@ -1731,20 +1794,19 @@ defmodule ElixirMelbourne.EventsTest do
       for job <- all_enqueued(worker: EmailWorker), job.args["email"] == email, do: job.args
     end
 
-    defp local_input(days_ahead, time) do
-      date =
-        DateTime.utc_now()
-        |> DateTime.add(days_ahead, :day)
-        |> MelbourneTime.to_local()
-        |> DateTime.to_date()
-
-      "#{date}T#{time}"
+    defp local_date(days_ahead) do
+      DateTime.utc_now()
+      |> DateTime.add(days_ahead, :day)
+      |> MelbourneTime.to_local()
+      |> DateTime.to_date()
+      |> Date.to_iso8601()
     end
 
     defp new_times_attrs do
       %{
-        "starts_at_local" => local_input(14, "18:00"),
-        "ends_at_local" => local_input(14, "21:00")
+        "date_local" => local_date(14),
+        "starts_time_local" => "18:00",
+        "ends_time_local" => "21:00"
       }
     end
 
@@ -1835,7 +1897,8 @@ defmodule ElixirMelbourne.EventsTest do
 
       for attrs <- [
             new_times_attrs(),
-            %{"ends_at_local" => "2099-01-01T21:00"},
+            %{"date_local" => "2099-01-01"},
+            %{"ends_time_local" => "22:00"},
             %{"venue_id" => venue.id}
           ] do
         event =
@@ -1868,9 +1931,36 @@ defmodule ElixirMelbourne.EventsTest do
       assert {:ok, _} = Events.update_event(co_host, event, new_times_attrs())
 
       assert {:ok, _} =
-               Events.update_event(co_host, event, %{"ends_at_local" => local_input(20, "21:00")})
+               Events.update_event(co_host, event, %{"date_local" => local_date(20)})
 
       assert enqueued("changed") |> Enum.map(& &1["chunk"]) |> Enum.sort() == [0, 1]
+    end
+
+    test "a form-shaped title edit enqueues nothing and keeps the times", %{co_host: co_host} do
+      event = published_event()
+      attendee(event)
+      starts_local = MelbourneTime.to_local(event.starts_at)
+      ends_local = MelbourneTime.to_local(event.ends_at)
+
+      for {starts, ends} <- [
+            {Time.to_iso8601(DateTime.to_time(starts_local)),
+             Time.to_iso8601(DateTime.to_time(ends_local))},
+            {Calendar.strftime(starts_local, "%H:%M"), Calendar.strftime(ends_local, "%H:%M")}
+          ] do
+        attrs = %{
+          "title" => "Renamed #{starts}",
+          "date_local" => starts_local |> DateTime.to_date() |> Date.to_iso8601(),
+          "starts_time_local" => starts,
+          "ends_time_local" => ends
+        }
+
+        assert {:ok, updated} = Events.update_event(co_host, event, attrs)
+        assert updated.title == "Renamed #{starts}"
+        assert updated.starts_at == event.starts_at
+        assert updated.ends_at == event.ends_at
+      end
+
+      assert all_enqueued(worker: EmailWorker) == []
     end
 
     test "a change job waits five minutes", %{co_host: co_host} do
@@ -1898,7 +1988,8 @@ defmodule ElixirMelbourne.EventsTest do
     test "a time change on a Draft, Cancelled or started Event enqueues nothing", %{
       co_host: co_host
     } do
-      started = DateTime.add(DateTime.utc_now(:second), -1, :hour)
+      today = DateTime.utc_now() |> MelbourneTime.to_local() |> DateTime.to_date()
+      started = today |> MelbourneTime.day_range() |> elem(0)
 
       started_event =
         published_event(%{starts_at: started, ends_at: DateTime.add(started, 3, :hour)})
@@ -1911,9 +2002,7 @@ defmodule ElixirMelbourne.EventsTest do
       assert {:ok, _} = Events.update_event(co_host, cancelled, new_times_attrs())
 
       assert {:ok, _} =
-               Events.update_event(co_host, started_event, %{
-                 "ends_at_local" => "2099-01-01T21:00"
-               })
+               Events.update_event(co_host, started_event, %{"ends_time_local" => "23:00"})
 
       assert all_enqueued(worker: EmailWorker) == []
     end
@@ -1938,9 +2027,7 @@ defmodule ElixirMelbourne.EventsTest do
       assert {:error, %Ecto.Changeset{}} = Events.update_event(co_host, event, %{"title" => ""})
 
       assert {:error, %Ecto.Changeset{}} =
-               Events.update_event(co_host, event, %{
-                 "starts_at_local" => local_input(30, "22:00")
-               })
+               Events.update_event(co_host, event, %{"starts_time_local" => "22:00"})
 
       assert all_enqueued(worker: EmailWorker) == []
     end

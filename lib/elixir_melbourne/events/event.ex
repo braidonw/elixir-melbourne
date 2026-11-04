@@ -15,8 +15,9 @@ defmodule ElixirMelbourne.Events.Event do
     field :state, Ecto.Enum, values: [:draft, :published, :cancelled], default: :draft
     field :published_at, :utc_datetime
     field :stream_url, :string
-    field :starts_at_local, :naive_datetime, virtual: true
-    field :ends_at_local, :naive_datetime, virtual: true
+    field :date_local, :date, virtual: true
+    field :starts_time_local, :time, virtual: true
+    field :ends_time_local, :time, virtual: true
 
     belongs_to :venue, Venue
 
@@ -28,8 +29,7 @@ defmodule ElixirMelbourne.Events.Event do
   @doc """
   A changeset for the fields a Co-host edits.
 
-  Times are entered as Melbourne wall-clock time in `starts_at_local` and
-  `ends_at_local`, and stored as UTC. `state` and `published_at` are never cast.
+  The date and times are entered as Melbourne wall-clock time in `date_local`, `starts_time_local` and `ends_time_local`, and stored as UTC in `starts_at` and `ends_at`. The end must be later than the start on that date. Both UTC columns are recomputed whenever any of the three local fields changes, and left alone otherwise. `state` and `published_at` are never cast.
 
   The slug is cast only while the Event is a Draft, because links to a Published Event are already out.
   """
@@ -41,16 +41,23 @@ defmodule ElixirMelbourne.Events.Event do
       :description,
       :stream_url,
       :venue_id,
-      :starts_at_local,
-      :ends_at_local | slug_field(event)
+      :date_local,
+      :starts_time_local,
+      :ends_time_local | slug_field(event)
     ])
-    |> validate_required([:title, :description, :venue_id, :starts_at_local, :ends_at_local])
+    |> validate_required([
+      :title,
+      :description,
+      :venue_id,
+      :date_local,
+      :starts_time_local,
+      :ends_time_local
+    ])
     |> validate_length(:title, max: 120)
     |> validate_length(:description, max: 10_000)
     |> validate_length(:stream_url, max: 500)
     |> validate_change(:stream_url, &validate_https_url/2)
-    |> put_utc_time(:starts_at, :starts_at_local)
-    |> put_utc_time(:ends_at, :ends_at_local)
+    |> put_utc_times()
     |> validate_end_after_start()
     |> validate_slug(event)
   end
@@ -78,31 +85,50 @@ defmodule ElixirMelbourne.Events.Event do
   defp prefill_local_times(%__MODULE__{} = event) do
     %{
       event
-      | starts_at_local: event.starts_at_local || local_naive(event.starts_at),
-        ends_at_local: event.ends_at_local || local_naive(event.ends_at)
+      | date_local: event.date_local || local_date(event.starts_at),
+        starts_time_local: event.starts_time_local || local_time(event.starts_at),
+        ends_time_local: event.ends_time_local || local_time(event.ends_at)
     }
   end
 
-  defp local_naive(nil), do: nil
-  defp local_naive(utc), do: utc |> MelbourneTime.to_local() |> DateTime.to_naive()
+  defp local_date(nil), do: nil
+  defp local_date(utc), do: utc |> MelbourneTime.to_local() |> DateTime.to_date()
 
-  defp put_utc_time(changeset, field, local_field) do
-    case get_change(changeset, local_field) do
-      %NaiveDateTime{} = naive ->
-        case MelbourneTime.to_utc(naive) do
-          {:ok, utc} ->
-            put_change(changeset, field, utc)
+  defp local_time(nil), do: nil
+  defp local_time(utc), do: utc |> MelbourneTime.to_local() |> DateTime.to_time()
 
-          {:error, :daylight_saving} ->
-            add_error(
-              changeset,
-              local_field,
-              "falls in a daylight saving change, pick another time"
-            )
-        end
+  defp put_utc_times(changeset) do
+    date = get_field(changeset, :date_local)
+    starts_time = get_field(changeset, :starts_time_local)
+    ends_time = get_field(changeset, :ends_time_local)
 
-      nil ->
-        changeset
+    if local_changed?(changeset) and not Enum.any?([date, starts_time, ends_time], &is_nil/1) do
+      changeset
+      |> put_utc_time(:starts_at, :starts_time_local, date, starts_time)
+      |> put_utc_time(:ends_at, :ends_time_local, date, ends_time)
+    else
+      changeset
+    end
+  end
+
+  defp local_changed?(changeset) do
+    Enum.any?(
+      [:date_local, :starts_time_local, :ends_time_local],
+      &Map.has_key?(changeset.changes, &1)
+    )
+  end
+
+  defp put_utc_time(changeset, field, time_field, date, time) do
+    case MelbourneTime.to_utc(NaiveDateTime.new!(date, time)) do
+      {:ok, utc} ->
+        put_change(changeset, field, utc)
+
+      {:error, :daylight_saving} ->
+        add_error(
+          changeset,
+          time_field,
+          "falls in a daylight saving change, pick another time"
+        )
     end
   end
 
@@ -114,13 +140,15 @@ defmodule ElixirMelbourne.Events.Event do
          DateTime.compare(ends_at, starts_at) == :gt do
       changeset
     else
-      add_error(changeset, :ends_at_local, "must be after the start")
+      add_error(changeset, :ends_time_local, "must be after the start")
     end
   end
 
   defp time_errors?(changeset) do
-    Keyword.has_key?(changeset.errors, :starts_at_local) or
-      Keyword.has_key?(changeset.errors, :ends_at_local)
+    Enum.any?(
+      [:date_local, :starts_time_local, :ends_time_local],
+      &Keyword.has_key?(changeset.errors, &1)
+    )
   end
 
   defp validate_https_url(field, value) do

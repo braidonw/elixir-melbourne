@@ -28,10 +28,47 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
     test "shows the empty state without a Next Event", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/")
 
-      assert has_element?(view, "h1#welcome")
+      assert has_element?(view, "#hero h1", "Elixir Melbourne")
       assert has_element?(view, "#next-event-empty")
       refute has_element?(view, "#next-event")
       refute has_element?(view, "#other-events")
+    end
+
+    test "orders the sections with the Next Event", %{conn: conn} do
+      next = upcoming()
+
+      upcoming(%{
+        starts_at: DateTime.add(next.starts_at, 30, :day),
+        ends_at: DateTime.add(next.ends_at, 30, :day)
+      })
+
+      talk_fixture(past(%{}))
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(
+               view,
+               "#hero ~ #next-event ~ #other-events ~ #recent-talks ~ #about"
+             )
+
+      assert has_element?(view, "h1", "Elixir Melbourne")
+      refute has_element?(view, "#next-event-empty")
+    end
+
+    test "orders the sections with the empty Next Event card", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, "#hero ~ #next-event-empty ~ #about")
+    end
+
+    test "shows the hero line and the About text with its links", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, "#hero p", "For anyone using or interested in Elixir")
+      assert has_element?(view, "h2#about-title")
+      assert has_element?(view, ~s(#about-archive-link[href="/talks"]))
+      assert has_element?(view, ~s(#about-propose-link[href="/propose"]))
+      assert has_element?(view, ~s(#about-code-of-conduct-link[href="/code-of-conduct"]))
     end
 
     test "shows the Next Event as the hero and the others as cards", %{conn: conn} do
@@ -49,8 +86,9 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/")
 
-      assert has_element?(view, "#next-event h1", "November meetup")
-      assert has_element?(view, "h2#welcome")
+      assert has_element?(view, "#next-event h2", "November meetup")
+      assert has_element?(view, "#hero h1", "Elixir Melbourne")
+      assert has_element?(view, "#about h2", "About Elixir Melbourne")
       assert has_element?(view, ~s(#all-events-link[href="/events"]))
       assert has_element?(view, "#next-event", "Fed Square Hub")
       assert has_element?(view, ~s(#next-event-link[href="/events/#{next.slug}"]))
@@ -94,7 +132,7 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/")
 
-      assert has_element?(view, "#next-event h1", published.title)
+      assert has_element?(view, "#next-event h2", published.title)
       assert has_element?(view, ~s(#next-event-link[href="/events/#{published.slug}"]))
       refute has_element?(view, "#event-card-#{draft.id}")
       refute has_element?(view, "#other-events")
@@ -115,7 +153,7 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/")
 
-      assert has_element?(view, "#next-event h1", next.title)
+      assert has_element?(view, "#next-event h2", next.title)
       assert has_element?(view, "#event-card-#{cancelled.id}")
       assert has_element?(view, "#event-card-cancelled-#{cancelled.id}", "Cancelled")
       refute has_element?(view, "#event-card-#{next.id}")
@@ -126,22 +164,21 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/")
 
-      assert has_element?(view, "h1#welcome")
+      assert has_element?(view, "#hero h1", "Elixir Melbourne")
       assert has_element?(view, "#next-event-empty")
       refute has_element?(view, "#next-event")
       assert has_element?(view, "#event-card-cancelled-#{cancelled.id}")
       assert has_element?(view, "#other-events h2")
     end
 
-    test "the welcome heading comes before the Upcoming section when there is no hero", %{
+    test "the hero comes before the empty Next Event card and the Upcoming section", %{
       conn: conn
     } do
       upcoming(%{state: :cancelled})
 
       {:ok, view, _html} = live(conn, ~p"/")
 
-      assert has_element?(view, ~s(section[aria-labelledby="welcome"] ~ #other-events))
-      refute has_element?(view, ~s(#other-events ~ section[aria-labelledby="welcome"]))
+      assert has_element?(view, "#hero ~ #next-event-empty ~ #other-events ~ #about")
     end
   end
 

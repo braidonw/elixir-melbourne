@@ -131,8 +131,13 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
       venue = venue_fixture(%{name: "Fed Square Hub"})
 
       {:ok, view, _html} = live(conn, ~p"/co-host/events/new")
+      assert has_element?(view, "label", "Date")
       assert has_element?(view, "label", "Starts (Melbourne time)")
       assert has_element?(view, "label", "Ends (Melbourne time)")
+      assert has_element?(view, ~s(#event_date_local[type=date]))
+      refute has_element?(view, "#event_date_local[value]")
+      assert has_element?(view, ~s(#event_starts_time_local[type=time][value="18:00:00"]))
+      assert has_element?(view, ~s(#event_ends_time_local[type=time][value="20:30:00"]))
 
       {:ok, show, _html} =
         view
@@ -140,8 +145,9 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
           event: %{
             title: "November meetup",
             description: "Talks and pizza.\nBring a friend.",
-            starts_at_local: "2026-11-18T18:00",
-            ends_at_local: "2026-11-18T21:00",
+            date_local: "2026-11-18",
+            starts_time_local: "18:00",
+            ends_time_local: "21:00",
             venue_id: venue.id
           }
         )
@@ -162,14 +168,13 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
       {:ok, form_view, _html} =
         show |> element("#edit-event") |> render_click() |> follow_redirect(conn)
 
-      assert has_element?(form_view, ~s(#event_starts_at_local[value="2026-11-18T18:00"]))
-      assert has_element?(form_view, ~s(#event_ends_at_local[value="2026-11-18T21:00"]))
+      assert has_element?(form_view, ~s(#event_date_local[value="2026-11-18"]))
+      assert has_element?(form_view, ~s(#event_starts_time_local[value="18:00:00"]))
+      assert has_element?(form_view, ~s(#event_ends_time_local[value="21:00:00"]))
 
       {:ok, show, _html} =
         form_view
-        |> form("#event-form",
-          event: %{title: "Renamed meetup", ends_at_local: "2026-11-18T22:00"}
-        )
+        |> form("#event-form", event: %{title: "Renamed meetup", ends_time_local: "22:00"})
         |> render_submit()
         |> follow_redirect(conn)
 
@@ -198,6 +203,39 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
       assert has_element?(show, "#event-state", "Published")
     end
 
+    test "saving a new Event with only the date picked creates 6:00pm to 8:30pm", %{conn: conn} do
+      venue = venue_fixture()
+      {:ok, view, _html} = live(conn, ~p"/co-host/events/new")
+
+      view
+      |> form("#event-form",
+        event: %{
+          title: "Default times",
+          description: "D",
+          date_local: "2026-11-18",
+          venue_id: venue.id
+        }
+      )
+      |> render_submit()
+
+      event = Repo.get_by!(Event, title: "Default times")
+      assert event.starts_at == ~U[2026-11-18 07:00:00Z]
+      assert event.ends_at == ~U[2026-11-18 09:30:00Z]
+    end
+
+    test "changing the date on edit moves both times", %{conn: conn} do
+      event =
+        event_fixture(%{starts_at: ~U[2026-11-18 07:00:00Z], ends_at: ~U[2026-11-18 10:00:00Z]})
+
+      {:ok, view, _html} = live(conn, ~p"/co-host/events/#{event.id}/edit")
+
+      view |> form("#event-form", event: %{date_local: "2026-11-25"}) |> render_submit()
+
+      moved = Repo.get!(Event, event.id)
+      assert moved.starts_at == ~U[2026-11-25 07:00:00Z]
+      assert moved.ends_at == ~U[2026-11-25 10:00:00Z]
+    end
+
     test "shows field errors for a bad Event", %{conn: conn} do
       venue = venue_fixture()
       {:ok, view, _html} = live(conn, ~p"/co-host/events/new")
@@ -207,8 +245,9 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
         event: %{
           title: "T",
           description: "D",
-          starts_at_local: "2026-10-04T02:30",
-          ends_at_local: "2026-10-04T05:00",
+          date_local: "2026-10-04",
+          starts_time_local: "02:30",
+          ends_time_local: "05:00",
           venue_id: venue.id
         }
       )
@@ -239,8 +278,7 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
           event: %{
             title: "November meetup",
             description: "D",
-            starts_at_local: "2026-11-18T18:00",
-            ends_at_local: "2026-11-18T21:00",
+            date_local: "2026-11-18",
             venue_id: venue.id
           }
         )
@@ -476,8 +514,9 @@ defmodule ElixirMelbourneWeb.CoHost.EventsLiveTest do
                ~s(#event_stream_url[value="https://stream.example.com/live"])
              )
 
-      assert has_element?(form_view, ~s(#event_starts_at_local[value="2026-10-22T18:00"]))
-      assert has_element?(form_view, ~s(#event_ends_at_local[value="2026-10-22T21:00"]))
+      assert has_element?(form_view, ~s(#event_date_local[value="2026-10-22"]))
+      assert has_element?(form_view, ~s(#event_starts_time_local[value="18:00:00"]))
+      assert has_element?(form_view, ~s(#event_ends_time_local[value="21:00:00"]))
       assert Repo.aggregate(Event, :count) == 1
 
       {:ok, copy_view, _html} =
