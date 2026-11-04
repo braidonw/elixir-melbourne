@@ -26,9 +26,11 @@ defmodule ElixirMelbourneWeb.ProposalComponents do
   defp state_label(:accepted), do: "Accepted"
   defp state_label(:declined), do: "Declined"
   defp state_label(:withdrawn), do: "Withdrawn"
+  defp state_label(:scheduled), do: "Scheduled"
 
   defp state_class(:submitted), do: "badge-neutral"
   defp state_class(:accepted), do: "badge-success"
   defp state_class(:declined), do: "badge-error badge-soft"
   defp state_class(:withdrawn), do: "badge-ghost"
+  defp state_class(:scheduled), do: "badge-info"
 end

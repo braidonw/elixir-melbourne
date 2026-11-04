@@ -3,19 +3,23 @@ defmodule ElixirMelbourneWeb.TalkLive.Show do
 
   import ElixirMelbourneWeb.EventComponents
 
+  alias ElixirMelbourne.Accounts.Scope
   alias ElixirMelbourne.Events
   alias ElixirMelbourne.Events.Talk
   alias ElixirMelbourneWeb.EventTime
 
   @impl true
   def mount(%{"id" => id}, _session, socket) do
-    talk = Events.get_talk!(socket.assigns.current_scope, id)
-    other_talks = talk.event |> Events.list_talks_for_event() |> Enum.reject(&(&1.id == talk.id))
+    scope = socket.assigns.current_scope
+    talk = Events.get_talk!(scope, id)
+    event_hidden? = talk.event.state == :draft and not Scope.co_host?(scope)
+    other_talks = if event_hidden?, do: [], else: other_talks(talk)
 
     {:ok,
      socket
      |> assign(:page_title, talk.title)
      |> assign(:talk, talk)
+     |> assign(:event_hidden?, event_hidden?)
      |> assign(:video_id, Talk.youtube_id(talk.video_url))
      |> assign(:slides_url, Talk.slides_link(talk.slides_url))
      |> assign(:media_pending?, Events.media_pending?(talk, DateTime.utc_now()))
@@ -24,12 +28,20 @@ defmodule ElixirMelbourneWeb.TalkLive.Show do
      |> stream(:other_talks, other_talks, dom_id: &"other-talk-#{&1.id}")}
   end
 
+  defp other_talks(talk) do
+    talk.event |> Events.list_talks_for_event() |> Enum.reject(&(&1.id == talk.id))
+  end
+
   @impl true
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope}>
       <article class="flex max-w-3xl flex-col gap-8">
+        <p :if={@event_hidden?} id="talk-event-unpublished" class="text-muted">
+          This Event is not published yet.
+        </p>
         <.link
+          :if={!@event_hidden?}
           id="talk-event-link"
           navigate={~p"/events/#{@talk.event.id}"}
           class="inline-flex min-h-11 items-center font-semibold"

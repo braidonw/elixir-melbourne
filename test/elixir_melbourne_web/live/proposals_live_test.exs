@@ -134,6 +134,30 @@ defmodule ElixirMelbourneWeb.ProposalsLiveTest do
       refute has_element?(view, "#withdraw-proposal-#{declined.id}")
     end
 
+    test "shows a Scheduled Proposal with its Talk link and no Edit or Withdraw", ctx do
+      %{conn: conn, member: member} = ctx
+      talk = talk_fixture(event_fixture())
+      proposal = proposal_fixture(member, %{state: :scheduled, talk_id: talk.id})
+
+      {:ok, view, _html} = live(conn, ~p"/proposals")
+
+      assert has_element?(view, "#proposal-state-#{proposal.id}", "Scheduled")
+      assert has_element?(view, ~s(#proposal-talk-#{proposal.id}[href="/talks/#{talk.id}"]))
+      refute has_element?(view, "#edit-proposal-#{proposal.id}")
+      refute has_element?(view, "#withdraw-proposal-#{proposal.id}")
+    end
+
+    test "shows a Scheduled Proposal whose Talk was removed as Scheduled with no link", ctx do
+      %{conn: conn, member: member} = ctx
+      proposal = proposal_fixture(member, %{state: :scheduled})
+
+      {:ok, view, _html} = live(conn, ~p"/proposals")
+
+      assert has_element?(view, "#proposal-state-#{proposal.id}", "Scheduled")
+      refute has_element?(view, "#proposal-talk-#{proposal.id}")
+      refute has_element?(view, "#withdraw-proposal-#{proposal.id}")
+    end
+
     test "withdraws a Proposal", %{conn: conn, member: member} do
       proposal = proposal_fixture(member)
 
@@ -191,7 +215,7 @@ defmodule ElixirMelbourneWeb.ProposalsLiveTest do
     test "sends the author away from the edit page of a Proposal that is not Submitted", ctx do
       %{conn: conn, member: member} = ctx
 
-      for state <- [:accepted, :declined, :withdrawn] do
+      for state <- [:accepted, :declined, :withdrawn, :scheduled] do
         proposal = proposal_fixture(member, %{state: state})
 
         assert {:error, {:live_redirect, %{to: "/proposals", flash: flash}}} =

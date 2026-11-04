@@ -292,6 +292,62 @@ defmodule ElixirMelbourneWeb.TalksLiveTest do
     end
   end
 
+  describe "a scheduled Talk on a Draft Event" do
+    setup do
+      event = event_fixture()
+      linked = member_fixture(%{display_name: "Ada Lovelace"})
+      talk = talk_fixture(event, %{speakers: [%Speaker{member_id: linked.id}]})
+      sibling = talk_fixture(event, %{title: "Hidden sibling"})
+      %{event: event, linked: linked, talk: talk, sibling: sibling}
+    end
+
+    test "the linked Speaker sees the Talk with the not-published note and no Event link", ctx do
+      %{conn: conn, linked: linked, talk: talk, sibling: sibling} = ctx
+
+      {:ok, view, _html} = live(log_in_member(conn, linked), ~p"/talks/#{talk.id}")
+
+      assert has_element?(view, "#talk-title", talk.title)
+      assert has_element?(view, "#talk-event-unpublished", "This Event is not published yet.")
+      refute has_element?(view, "#talk-event-link")
+      refute has_element?(view, "#other-talks")
+      refute has_element?(view, "#other-talk-link-#{sibling.id}")
+      assert has_element?(view, "#edit-talk")
+    end
+
+    test "a Co-host still sees the Event link and the other Talks", ctx do
+      %{conn: conn, event: event, talk: talk, sibling: sibling} = ctx
+      co_host = member_fixture(%{co_host: true})
+
+      {:ok, view, _html} = live(log_in_member(conn, co_host), ~p"/talks/#{talk.id}")
+
+      assert has_element?(view, ~s(#talk-event-link[href="/events/#{event.id}"]))
+      assert has_element?(view, "#other-talk-link-#{sibling.id}")
+      refute has_element?(view, "#talk-event-unpublished")
+    end
+
+    test "another Member and a visitor get no page", ctx do
+      %{conn: conn, talk: talk} = ctx
+
+      assert_raise Ecto.NoResultsError, fn ->
+        live(log_in_member(conn, member_fixture()), ~p"/talks/#{talk.id}")
+      end
+
+      assert_raise Ecto.NoResultsError, fn -> live(conn, ~p"/talks/#{talk.id}") end
+    end
+
+    test "the linked Speaker edits the Talk", ctx do
+      %{conn: conn, linked: linked, talk: talk} = ctx
+      {:ok, view, _html} = live(log_in_member(conn, linked), ~p"/talks/#{talk.id}/edit")
+
+      view
+      |> form("#talk-details-form", talk: %{title: "Renamed"})
+      |> render_submit()
+
+      assert_redirect(view, ~p"/talks/#{talk.id}")
+      assert ElixirMelbourne.Repo.reload!(talk).title == "Renamed"
+    end
+  end
+
   describe "edit talk" do
     setup %{conn: conn} do
       event = published_event()
