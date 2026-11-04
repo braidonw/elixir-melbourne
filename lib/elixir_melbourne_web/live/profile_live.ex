@@ -121,6 +121,25 @@ defmodule ElixirMelbourneWeb.ProfileLive do
             Save email preferences
           </button>
         </.form>
+        <section id="leave-section" class="flex flex-col gap-4 border-t border-base-300 pt-6">
+          <h2 class="text-2xl">Leave Elixir Melbourne</h2>
+          <p>
+            Leaving removes your name, email, profile, links and Statuses, your proposals that are not scheduled, and your sign-in. Your RSVPs stay as anonymous counts, and Talks you gave stay up under the name you have now. You can sign up again later as a new Member.
+          </p>
+          <p>
+            A Co-host can replace your name on a Talk if you ask them. Old copies stay in our backups for 30 days.
+          </p>
+          <.form for={%{}} action={~p"/account"} method="delete" id="leave-form">
+            <button
+              id="leave-site"
+              type="submit"
+              class="btn btn-error btn-outline"
+              data-confirm="Leave Elixir Melbourne? This cannot be undone."
+            >
+              Leave Elixir Melbourne
+            </button>
+          </.form>
+        </section>
       </section>
     </Layouts.app>
     """

@@ -143,5 +143,12 @@ defmodule ElixirMelbourneWeb.ProfileLiveTest do
                "Profile"
              )
     end
+
+    test "shows the leave section", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/profile")
+
+      assert has_element?(view, "#leave-section h2", "Leave Elixir Melbourne")
+      assert has_element?(view, ~s(#leave-form[action="/account"] #leave-site[data-confirm]))
+    end
   end
 end

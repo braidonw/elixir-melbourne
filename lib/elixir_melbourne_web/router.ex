@@ -83,6 +83,8 @@ defmodule ElixirMelbourneWeb.Router do
       live "/proposals", ProposalLive.Index
       live "/proposals/:id/edit", ProposalLive.Form, :edit
     end
+
+    delete "/account", AccountController, :delete
   end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development
