@@ -12,6 +12,7 @@ defmodule ElixirMelbourne.Events do
   alias ElixirMelbourne.Accounts
   alias ElixirMelbourne.Accounts.Member
   alias ElixirMelbourne.Accounts.Scope
+  alias ElixirMelbourne.Events.EmailWorker
   alias ElixirMelbourne.Events.Event
   alias ElixirMelbourne.Events.MelbourneTime
   alias ElixirMelbourne.Events.Rsvp
@@ -139,8 +140,23 @@ defmodule ElixirMelbourne.Events do
           {:ok, Event.t()} | {:error, Changeset.t() | :not_co_host}
   def update_event(%Scope{} = actor, %Event{} = event, attrs) do
     as_co_host(actor, fn ->
-      event |> Event.changeset(attrs) |> validate_venue_exists() |> Repo.update()
+      changeset = event |> Event.changeset(attrs) |> validate_venue_exists()
+
+      with {:ok, updated} <- Repo.update(changeset) do
+        maybe_enqueue_changed!(changeset, updated)
+        {:ok, updated}
+      end
     end)
+  end
+
+  @notice_fields [:starts_at, :ends_at, :venue_id]
+
+  defp maybe_enqueue_changed!(changeset, %Event{id: id}) do
+    changed? = Enum.any?(@notice_fields, &Map.has_key?(changeset.changes, &1))
+
+    if changed? and rsvps_open?(Repo.get!(Event, id), DateTime.utc_now()) do
+      EmailWorker.enqueue_changed!(id, list_going_and_maybe_member_ids(id))
+    end
   end
 
   @doc """
@@ -171,7 +187,7 @@ defmodule ElixirMelbourne.Events do
   end
 
   @doc """
-  Moves a Published Event that has not ended to Cancelled. Nothing is sent and RSVPs are kept.
+  Moves a Published Event that has not ended to Cancelled and emails the Members who are Going or Maybe. RSVPs are kept.
   """
   @spec cancel_event(Scope.t(), Event.t()) ::
           {:ok, Event.t()} | {:error, :not_co_host | :not_published | :ended}
@@ -182,7 +198,7 @@ defmodule ElixirMelbourne.Events do
       case Repo.preload(Repo.get!(Event, id), :venue) do
         %Event{state: :published} = event ->
           if cancellable?(event, now) do
-            event |> Changeset.change(state: :cancelled) |> Repo.update()
+            cancel_and_notify(event)
           else
             {:error, :ended}
           end
@@ -191,6 +207,12 @@ defmodule ElixirMelbourne.Events do
           {:error, :not_published}
       end
     end)
+  end
+
+  defp cancel_and_notify(%Event{id: id} = event) do
+    cancelled = event |> Changeset.change(state: :cancelled) |> Repo.update!()
+    EmailWorker.enqueue_cancelled!(id, list_going_and_maybe_member_ids(id))
+    {:ok, cancelled}
   end
 
   @duplicate_shift_days 28
@@ -346,23 +368,40 @@ defmodule ElixirMelbourne.Events do
   Records the Member's answer to an Event, replacing any earlier answer.
 
   Refused with `{:error, :rsvps_closed}` unless the stored Event is open at the moment of the call.
+
+  Going or Maybe from no answer or Not going emails the Member a confirmation with the calendar entry.
   """
   @spec rsvp(Scope.t(), Event.t(), Rsvp.state()) :: {:ok, Rsvp.t()} | {:error, :rsvps_closed}
-  def rsvp(%Scope{member: %Member{} = member}, %Event{id: event_id}, state)
+  def rsvp(%Scope{member: %Member{} = member} = scope, %Event{id: event_id} = event, state)
       when state in [:going, :maybe, :not_going] do
     Repo.transact(fn ->
       now = DateTime.utc_now()
 
       if rsvps_open?(Repo.get!(Event, event_id), now) do
-        {:ok,
-         Repo.insert!(%Rsvp{event_id: event_id, member_id: member.id, state: state},
-           on_conflict: {:replace, [:state, :updated_at]},
-           conflict_target: [:event_id, :member_id]
-         )}
+        previous = get_rsvp_state(scope, event)
+
+        rsvp =
+          Repo.insert!(%Rsvp{event_id: event_id, member_id: member.id, state: state},
+            on_conflict: {:replace, [:state, :updated_at]},
+            conflict_target: [:event_id, :member_id]
+          )
+
+        maybe_enqueue_confirmation!(previous, rsvp)
+        {:ok, rsvp}
       else
         {:error, :rsvps_closed}
       end
     end)
+  end
+
+  defp maybe_enqueue_confirmation!(previous, %Rsvp{state: state} = rsvp)
+       when previous in [nil, :not_going] and state in [:going, :maybe] do
+    EmailWorker.enqueue_confirmation!(rsvp.event_id, rsvp.member_id)
+  end
+
+  defp maybe_enqueue_confirmation!(previous, %Rsvp{state: state})
+       when previous in [:going, :maybe] or state == :not_going do
+    :ok
   end
 
   @doc """
@@ -393,6 +432,34 @@ defmodule ElixirMelbourne.Events do
       )
 
     Map.merge(%{going: 0, maybe: 0}, Map.new(counts))
+  end
+
+  @doc """
+  Lists the ids of the Members who RSVPed Going or Maybe to an Event, in Member order.
+  """
+  @spec list_going_and_maybe_member_ids(integer()) :: [integer()]
+  def list_going_and_maybe_member_ids(event_id) do
+    Repo.all(
+      from r in Rsvp,
+        where: r.event_id == ^event_id and r.state in [:going, :maybe],
+        order_by: r.member_id,
+        select: r.member_id
+    )
+  end
+
+  @doc """
+  Lists the email addresses of those of the given Members who are still Going or Maybe, in Member order.
+  """
+  @spec list_going_and_maybe_emails(Event.t(), [integer()]) :: [String.t()]
+  def list_going_and_maybe_emails(%Event{id: event_id}, member_ids) do
+    Repo.all(
+      from r in Rsvp,
+        join: m in assoc(r, :member),
+        where:
+          r.event_id == ^event_id and r.state in [:going, :maybe] and r.member_id in ^member_ids,
+        order_by: m.id,
+        select: m.email
+    )
   end
 
   @doc """
