@@ -13,7 +13,7 @@ defmodule ElixirMelbourne.Accounts.SignInEmailWorkerTest do
     assert {:ok, _} = perform_job(SignInEmailWorker, %{"member_id" => member.id})
 
     assert_email_sent(fn email ->
-      assert email.to == [{"Ada Lovelace", member.email}]
+      assert email.to == [{"", member.email}]
       assert email.from == {"Elixir Melbourne", "hello@elixir.melbourne"}
       assert email.subject == "Your Elixir Melbourne sign-in link"
       assert email.text_body =~ "15 minutes"
@@ -23,6 +23,14 @@ defmodule ElixirMelbourne.Accounts.SignInEmailWorkerTest do
       assert {:ok, signed_in} = Accounts.sign_in_with_magic_link(token)
       assert signed_in.id == member.id
     end)
+  end
+
+  test "sends to the bare address whatever the display name holds" do
+    member = member_fixture(%{display_name: "me@evil.com, <x@evil.com>"})
+
+    assert {:ok, _} = perform_job(SignInEmailWorker, %{"member_id" => member.id})
+
+    assert_email_sent(fn email -> assert email.to == [{"", member.email}] end)
   end
 
   test "builds a fresh token on each run" do

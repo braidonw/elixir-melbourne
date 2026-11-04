@@ -32,7 +32,7 @@ defmodule ElixirMelbourne.Accounts.SignInEmailWorker do
 
   defp sign_in_email(%Member{} = member, token) do
     Swoosh.Email.new()
-    |> to({member.display_name, member.email})
+    |> to(member.email)
     |> from(Mailer.from())
     |> subject("Your Elixir Melbourne sign-in link")
     |> text_body("""
