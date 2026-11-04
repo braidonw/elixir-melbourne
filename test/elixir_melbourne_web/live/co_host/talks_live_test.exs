@@ -5,6 +5,8 @@ defmodule ElixirMelbourneWeb.CoHost.TalksLiveTest do
   import ElixirMelbourne.AccountsFixtures
   import ElixirMelbourne.EventsFixtures
 
+  alias ElixirMelbourne.Accounts
+  alias ElixirMelbourne.Accounts.Scope
   alias ElixirMelbourne.Events.Speaker
   alias ElixirMelbourne.Events.Talk
   alias ElixirMelbourne.Repo
@@ -116,6 +118,25 @@ defmodule ElixirMelbourneWeb.CoHost.TalksLiveTest do
       refute has_element?(show, "#talk-title-#{talk.id}")
       assert Repo.get(Talk, talk.id) == nil
       assert Repo.aggregate(Speaker, :count) == 0
+    end
+
+    test "renames a guest Speaker left by a Former Member to Former Member", ctx do
+      %{conn: conn, event: event} = ctx
+      member = member_fixture(%{display_name: "Ada Lovelace"})
+      talk = talk_fixture(event, %{speakers: [%Speaker{member_id: member.id}]})
+      {:ok, _} = Accounts.leave(Scope.for_member(member))
+
+      {:ok, form_view, _html} = live(conn, ~p"/co-host/talks/#{talk.id}/edit")
+      assert has_element?(form_view, ~s(#speaker-0 input[value="Ada Lovelace"]))
+
+      {:ok, show, _html} =
+        form_view
+        |> form("#talk-form", talk: %{speakers: %{"0" => %{name: "Former Member"}}})
+        |> render_submit()
+        |> follow_redirect(conn)
+
+      assert has_element?(show, "#talk-speakers-#{talk.id}", "Former Member")
+      refute has_element?(show, "#talk-speakers-#{talk.id}", "Ada Lovelace")
     end
 
     test "removing every Speaker shows the error and leaves the Talk unchanged", ctx do

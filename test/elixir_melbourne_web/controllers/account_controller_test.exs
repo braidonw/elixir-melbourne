@@ -26,7 +26,9 @@ defmodule ElixirMelbourneWeb.AccountControllerTest do
 
     test "leaves, signs out and shows the flash", %{conn: conn, member: member} do
       token = get_session(conn, :member_token)
-      ElixirMelbourneWeb.Endpoint.subscribe("members_sessions:" <> Base.url_encode64(token))
+      other_token = Accounts.generate_member_session_token(member)
+      topic = "members_sessions:" <> Base.url_encode64(other_token)
+      ElixirMelbourneWeb.Endpoint.subscribe(topic)
 
       conn = delete(conn, ~p"/account")
 
@@ -36,7 +38,7 @@ defmodule ElixirMelbourneWeb.AccountControllerTest do
       assert %{max_age: 0} = conn.resp_cookies[@remember_me_cookie]
       assert %Member{left_at: %DateTime{}} = Repo.get!(Member, member.id)
       refute Accounts.get_member_by_session_token(token)
-      assert_receive %Phoenix.Socket.Broadcast{event: "disconnect"}
+      assert_receive %Phoenix.Socket.Broadcast{event: "disconnect", topic: ^topic}
     end
 
     test "the Talk page still credits the old name", %{conn: conn} do
@@ -50,9 +52,9 @@ defmodule ElixirMelbourneWeb.AccountControllerTest do
 
       delete(conn, ~p"/account")
 
-      {:ok, _view, html} = live(build_conn(), ~p"/talks/#{talk.id}")
-      assert html =~ "Ada Lovelace"
-      refute html =~ "Former Member"
+      {:ok, view, _html} = live(build_conn(), ~p"/talks/#{talk.id}")
+      assert has_element?(view, "#talk-speakers", "Ada Lovelace")
+      refute has_element?(view, "#talk-speakers", "Former Member")
     end
   end
 end
