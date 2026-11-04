@@ -35,7 +35,12 @@ defmodule ElixirMelbourneWeb.UnsubscribeLive do
         <p :if={@status == :invalid} id="unsubscribe-invalid" class="text-muted">
           That link is not valid.
         </p>
-        <.link :if={@status != :pending} navigate={~p"/profile"} class="btn btn-primary">
+        <.link
+          :if={@status != :pending}
+          id="unsubscribe-preferences-link"
+          navigate={~p"/profile"}
+          class="btn btn-primary"
+        >
           Manage your email preferences
         </.link>
       </section>

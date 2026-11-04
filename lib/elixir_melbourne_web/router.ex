@@ -16,9 +16,6 @@ defmodule ElixirMelbourneWeb.Router do
   scope "/", ElixirMelbourneWeb do
     get "/calendar.ics", CalendarController, :feed
     get "/events/:id/calendar.ics", CalendarController, :event
-  end
-
-  scope "/", ElixirMelbourneWeb do
     post "/unsubscribe", UnsubscribeController, :create
   end
 

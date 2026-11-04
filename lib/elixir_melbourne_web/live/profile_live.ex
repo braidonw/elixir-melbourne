@@ -41,13 +41,17 @@ defmodule ElixirMelbourneWeb.ProfileLive do
   end
 
   def handle_event("save_preferences", %{"email_preferences" => params}, socket) do
-    {:ok, member} = Accounts.update_email_preferences(socket.assigns.current_scope, params)
+    case Accounts.update_email_preferences(socket.assigns.current_scope, params) do
+      {:ok, member} ->
+        {:noreply,
+         socket
+         |> assign(:current_scope, Scope.for_member(member))
+         |> assign_preferences_form(member)
+         |> put_flash(:info, "Email preferences saved.")}
 
-    {:noreply,
-     socket
-     |> assign(:current_scope, Scope.for_member(member))
-     |> assign_preferences_form(member)
-     |> put_flash(:info, "Email preferences saved.")}
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply, assign(socket, :preferences_form, to_form(changeset, as: :email_preferences))}
+    end
   end
 
   @impl true
@@ -106,9 +110,10 @@ defmodule ElixirMelbourneWeb.ProfileLive do
             field={@preferences_form[:reminders]}
             type="checkbox"
             class="toggle toggle-primary"
-            label="Reminders the day before an Event I'm going to"
+            label="Reminders the day before an Event I've RSVPed Going or Maybe to"
           />
           <button
+            id="save-email-preferences"
             type="submit"
             phx-disable-with="Saving..."
             class="btn btn-primary self-start"

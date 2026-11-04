@@ -26,7 +26,7 @@ defmodule ElixirMelbourneWeb.UnsubscribeLiveTest do
     {:ok, view, _html} = live(conn, ~p"/unsubscribe?#{[token: token]}")
 
     assert has_element?(view, "#unsubscribe-done", "You will no longer get Announcements.")
-    assert has_element?(view, ~s(a[href="/profile"]))
+    assert has_element?(view, ~s(#unsubscribe-preferences-link[href="/profile"]))
     assert %{announcements: false, reminders: true} = Accounts.get_member!(member.id)
     assert %{announcements: true, reminders: true} = Accounts.get_member!(other.id)
   end

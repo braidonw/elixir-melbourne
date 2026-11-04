@@ -76,8 +76,10 @@ defmodule ElixirMelbourneWeb.ProfileLiveTest do
       assert has_element?(
                view,
                "#email-preferences label",
-               "Reminders the day before an Event I'm going to"
+               "Reminders the day before an Event I've RSVPed Going or Maybe to"
              )
+
+      assert has_element?(view, "#save-email-preferences")
 
       view
       |> form("#email-preferences", email_preferences: %{announcements: "false"})
@@ -93,6 +95,20 @@ defmodule ElixirMelbourneWeb.ProfileLiveTest do
       |> render_submit()
 
       assert %{announcements: true, reminders: false} = Accounts.get_member!(member.id)
+    end
+
+    test "an invalid preference value re-renders the form and saves nothing", %{
+      conn: conn,
+      member: member
+    } do
+      {:ok, view, _html} = live(conn, ~p"/profile")
+
+      html =
+        render_submit(view, "save_preferences", %{"email_preferences" => %{"reminders" => "nope"}})
+
+      assert html =~ "is invalid"
+      refute has_element?(view, "#flash-info")
+      assert %{announcements: true, reminders: true} = Accounts.get_member!(member.id)
     end
 
     test "saving email preferences leaves the profile alone", %{conn: conn, member: member} do
