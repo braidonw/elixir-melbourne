@@ -13,6 +13,7 @@ defmodule ElixirMelbourne.Events.EmailWorker do
   alias ElixirMelbourne.Accounts.Scope
   alias ElixirMelbourne.Events
   alias ElixirMelbourne.Events.Event
+  alias ElixirMelbourne.Events.MelbourneTime
   alias ElixirMelbourne.Mailer
   alias ElixirMelbourneWeb.EventTime
   alias ElixirMelbourneWeb.ICalendar
@@ -171,15 +172,21 @@ defmodule ElixirMelbourne.Events.EmailWorker do
   end
 
   def perform(%Oban.Job{args: %{"email" => "reminder"} = args}) do
-    %{"event_id" => event_id, "member_ids" => member_ids} = args
+    %{"event_id" => event_id, "date" => date, "member_ids" => member_ids} = args
     event = Events.get_event!(nil, event_id)
+    now = DateTime.utc_now()
 
-    if Events.rsvps_open?(event, DateTime.utc_now()) do
-      event
-      |> Events.list_reminder_recipients(member_ids)
-      |> deliver_to_members(event, &reminder_email/2)
-    else
-      {:cancel, :event_not_open}
+    cond do
+      not Events.rsvps_open?(event, now) ->
+        {:cancel, :event_not_open}
+
+      not reminder_day?(event, Date.from_iso8601!(date), now) ->
+        {:cancel, :wrong_day}
+
+      true ->
+        event
+        |> Events.list_reminder_recipients(member_ids)
+        |> deliver_to_members(event, &reminder_email/2)
     end
   end
 
@@ -202,6 +209,13 @@ defmodule ElixirMelbourne.Events.EmailWorker do
     |> Events.list_going_and_maybe_emails(member_ids)
     |> Enum.map(&build_email.(&1, event))
     |> deliver_batch()
+  end
+
+  defp reminder_day?(event, date, now) do
+    event_date = event.starts_at |> MelbourneTime.to_local() |> DateTime.to_date()
+    today = now |> MelbourneTime.to_local() |> DateTime.to_date()
+
+    date == event_date and Date.add(today, 1) == event_date
   end
 
   defp deliver_to_members(members, event, build_email) do

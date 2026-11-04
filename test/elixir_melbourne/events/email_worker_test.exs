@@ -10,6 +10,7 @@ defmodule ElixirMelbourne.Events.EmailWorkerTest do
   alias ElixirMelbourne.Accounts.Scope
   alias ElixirMelbourne.Events
   alias ElixirMelbourne.Events.EmailWorker
+  alias ElixirMelbourne.Events.MelbourneTime
   alias ElixirMelbourne.RateLimitedAdapter
   alias ElixirMelbourneWeb.ICalendar
 
@@ -307,16 +308,38 @@ defmodule ElixirMelbourne.Events.EmailWorkerTest do
       %{
         "email" => "reminder",
         "event_id" => event.id,
-        "date" => "2027-01-01",
+        "date" =>
+          event.starts_at |> MelbourneTime.to_local() |> DateTime.to_date() |> to_string(),
         "member_ids" => Enum.map(members, & &1.id)
       }
+    end
+
+    defp tomorrow_event(attrs) do
+      {:ok, starts_at} =
+        DateTime.utc_now()
+        |> MelbourneTime.to_local()
+        |> DateTime.to_date()
+        |> Date.add(1)
+        |> NaiveDateTime.new!(~T[18:00:00])
+        |> MelbourneTime.to_utc()
+
+      event_fixture(
+        Map.merge(
+          %{
+            state: :published,
+            starts_at: starts_at,
+            ends_at: DateTime.add(starts_at, 2, :hour)
+          },
+          attrs
+        )
+      )
     end
 
     setup do
       venue =
         venue_fixture(%{name: "Hub", address: "1 Collins Street", access_notes: "Ring bell 4"})
 
-      event = event_fixture(%{state: :published, venue_id: venue.id, title: "Big night"})
+      event = tomorrow_event(%{venue_id: venue.id, title: "Big night"})
       going = member_fixture()
       maybe = member_fixture()
       not_going = member_fixture()
@@ -360,13 +383,41 @@ defmodule ElixirMelbourne.Events.EmailWorkerTest do
 
     test "says so when the Venue has no access notes", ctx do
       venue = venue_fixture(%{access_notes: nil})
-      event = event_fixture(%{state: :published, venue_id: venue.id})
+      event = tomorrow_event(%{venue_id: venue.id})
       rsvp_fixture(event, ctx.going, :going)
 
       assert :ok = perform_job(EmailWorker, reminder_args(event, [ctx.going]))
 
       assert [[email]] = sent_batches()
       assert email.text_body =~ "Access: No access notes for this Venue."
+    end
+
+    test "cancels and sends nothing when the Event moved to another day", ctx do
+      args = reminder_args(ctx.event, ctx.all)
+      moved = DateTime.add(ctx.event.starts_at, 2, :day)
+
+      ctx.event
+      |> Ecto.Changeset.change(starts_at: moved, ends_at: DateTime.add(moved, 2, :hour))
+      |> Repo.update!()
+
+      assert {:cancel, :wrong_day} = perform_job(EmailWorker, args)
+      assert sent_batches() == []
+    end
+
+    test "cancels and sends nothing when performed on the Event day", ctx do
+      args = reminder_args(ctx.event, ctx.all)
+      today = DateTime.utc_now() |> MelbourneTime.to_local() |> DateTime.to_date()
+      {:ok, tonight} = today |> NaiveDateTime.new!(~T[23:59:00]) |> MelbourneTime.to_utc()
+
+      ctx.event
+      |> Ecto.Changeset.change(starts_at: tonight, ends_at: DateTime.add(tonight, 2, :hour))
+      |> Repo.update!()
+
+      assert {:cancel, :wrong_day} =
+               perform_job(EmailWorker, %{args | "date" => to_string(today)})
+
+      assert {:cancel, :wrong_day} = perform_job(EmailWorker, args)
+      assert sent_batches() == []
     end
 
     test "cancels and sends nothing for a Cancelled Event", ctx do
