@@ -545,4 +545,59 @@ defmodule ElixirMelbourne.Events.EmailWorkerTest do
       perform_job(EmailWorker, %{"email" => "other", "event_id" => 1})
     end
   end
+
+  describe "Former Members" do
+    setup do
+      event = published_event()
+      stays = member_fixture()
+      leaves = member_fixture()
+      rsvp_fixture(event, stays, :going)
+      rsvp_fixture(event, leaves, :going)
+      {:ok, _} = Accounts.leave(Scope.for_member(leaves))
+      %{event: event, stays: stays, leaves: leaves}
+    end
+
+    test "cancels the RSVP confirmation and sends nothing", ctx do
+      assert {:cancel, :member_left} =
+               perform_job(EmailWorker, confirmation_args(ctx.event, ctx.leaves))
+
+      assert_no_email_sent()
+    end
+
+    test "a change notice skips them", ctx do
+      assert :ok =
+               perform_job(
+                 EmailWorker,
+                 notice_args("changed", ctx.event, [ctx.stays, ctx.leaves])
+               )
+
+      assert [[email]] = sent_batches()
+      assert email.to == [{"", ctx.stays.email}]
+    end
+
+    test "a cancellation notice skips them", ctx do
+      cancelled = cancel!(ctx.event)
+
+      assert :ok =
+               perform_job(
+                 EmailWorker,
+                 notice_args("cancelled", cancelled, [ctx.stays, ctx.leaves])
+               )
+
+      assert [[email]] = sent_batches()
+      assert email.to == [{"", ctx.stays.email}]
+    end
+
+    test "Announcements and Reminders skip them", ctx do
+      assert :ok =
+               perform_job(EmailWorker, %{
+                 "email" => "announcement",
+                 "event_id" => ctx.event.id,
+                 "member_ids" => [ctx.leaves.id]
+               })
+
+      assert_no_email_sent()
+      assert Events.list_reminder_recipients(ctx.event, [ctx.leaves.id]) == []
+    end
+  end
 end

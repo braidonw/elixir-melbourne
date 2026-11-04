@@ -38,11 +38,23 @@ defmodule ElixirMelbourne.Proposals.EmailWorker do
   @impl Oban.Worker
   def perform(%Oban.Job{args: args} = job) do
     %{"email" => email, "proposal_id" => proposal_id, "member_id" => member_id} = args
-    proposal = Proposal |> Repo.get!(proposal_id) |> Repo.preload(:member)
-    recipient = Accounts.get_member!(member_id)
 
-    deliver(email, proposal, recipient, job)
+    case Repo.get(Proposal, proposal_id) do
+      %Proposal{} = proposal ->
+        deliver(
+          email,
+          Repo.preload(proposal, :member),
+          Accounts.get_member!(member_id),
+          job
+        )
+
+      nil ->
+        {:cancel, :proposal_gone}
+    end
   end
+
+  defp deliver(_email, _proposal, %Member{left_at: %DateTime{}}, _job),
+    do: {:cancel, :member_left}
 
   defp deliver(
          "submitted",
