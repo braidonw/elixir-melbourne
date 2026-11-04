@@ -4,11 +4,13 @@ defmodule ElixirMelbourneWeb.MagicLinkLive do
   alias ElixirMelbourne.Accounts
 
   @impl true
-  def mount(%{"token" => token}, _session, socket) do
+  def mount(params, _session, socket) do
+    token = params["token"]
+
     socket =
       socket
       |> assign(:page_title, "Sign in")
-      |> assign(:token, token)
+      |> assign(:form, to_form(%{"token" => token}))
       |> assign(:member, Accounts.get_member_by_magic_link_token(token))
 
     {:ok, socket}
@@ -23,8 +25,8 @@ defmodule ElixirMelbourneWeb.MagicLinkLive do
         <p id="magic-link-member" class="text-lg break-all">
           Sign in as <strong>{@member.email}</strong>
         </p>
-        <.form for={%{}} id="magic-link-form" action={~p"/sign-in"} method="post">
-          <input type="hidden" name="token" value={@token} />
+        <.form for={@form} id="magic-link-form" action={~p"/sign-in"} method="post">
+          <.input field={@form[:token]} type="hidden" />
           <button type="submit" class="btn btn-primary">Sign in</button>
         </.form>
       </section>

@@ -15,7 +15,7 @@ defmodule ElixirMelbourneWeb.MagicLinkLiveTest do
       member = member_fixture(%{email: "ada@example.com"})
       token = Accounts.generate_magic_link_token(member)
 
-      {:ok, view, _html} = live(conn, ~p"/sign-in/#{token}")
+      {:ok, view, _html} = live(conn, ~p"/sign-in/link?#{[token: token]}")
 
       assert has_element?(view, "#magic-link-member", "Sign in as ada@example.com")
       assert has_element?(view, ~s(form#magic-link-form[action="/sign-in"][method="post"]))
@@ -26,8 +26,8 @@ defmodule ElixirMelbourneWeb.MagicLinkLiveTest do
       member = member_fixture()
       token = Accounts.generate_magic_link_token(member)
 
-      {:ok, _view, _html} = live(conn, ~p"/sign-in/#{token}")
-      {:ok, _view, _html} = live(conn, ~p"/sign-in/#{token}")
+      {:ok, _view, _html} = live(conn, ~p"/sign-in/link?#{[token: token]}")
+      {:ok, _view, _html} = live(conn, ~p"/sign-in/link?#{[token: token]}")
 
       assert Accounts.get_member_by_magic_link_token(token)
     end
@@ -35,14 +35,14 @@ defmodule ElixirMelbourneWeb.MagicLinkLiveTest do
     test "pressing Sign in signs the Member in and confirms their email", %{conn: conn} do
       member = member_fixture(%{display_name: "Ada", confirmed_at: nil})
       token = Accounts.generate_magic_link_token(member)
-      {:ok, view, _html} = live(conn, ~p"/sign-in/#{token}")
+      {:ok, view, _html} = live(conn, ~p"/sign-in/link?#{[token: token]}")
 
       conn = submit_form(form(view, "#magic-link-form"), conn)
 
       assert redirected_to(conn) == ~p"/"
       assert get_session(conn, :member_token)
       assert conn.resp_cookies[@remember_me_cookie]
-      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Welcome back, Ada."
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Signed in as Ada."
       assert Repo.get!(Member, member.id).confirmed_at
 
       conn = conn |> recycle() |> get(~p"/")
@@ -63,12 +63,18 @@ defmodule ElixirMelbourneWeb.MagicLinkLiveTest do
 
     test "an unknown or malformed token shows the expired message", %{conn: conn} do
       for token <- ["oops", Base.url_encode64("short", padding: false)] do
-        {:ok, view, _html} = live(conn, ~p"/sign-in/#{token}")
+        {:ok, view, _html} = live(conn, ~p"/sign-in/link?#{[token: token]}")
 
         assert has_element?(view, "#magic-link-expired", "expired or was already used")
         assert has_element?(view, ~s(#magic-link-expired a[href="/sign-in"]))
         refute has_element?(view, "#magic-link-form")
       end
+    end
+
+    test "a missing token shows the expired message", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/sign-in/link")
+
+      assert has_element?(view, "#magic-link-expired")
     end
 
     test "an expired token shows the expired message", %{conn: conn} do
@@ -77,7 +83,7 @@ defmodule ElixirMelbourneWeb.MagicLinkLiveTest do
       {:ok, hash} = Accounts.MemberToken.magic_link_hash(token)
       offset_member_token(hash, -16, :minute)
 
-      {:ok, view, _html} = live(conn, ~p"/sign-in/#{token}")
+      {:ok, view, _html} = live(conn, ~p"/sign-in/link?#{[token: token]}")
 
       assert has_element?(view, "#magic-link-expired")
     end

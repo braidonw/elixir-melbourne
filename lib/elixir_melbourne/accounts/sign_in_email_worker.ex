@@ -38,7 +38,7 @@ defmodule ElixirMelbourne.Accounts.SignInEmailWorker do
     |> text_body("""
     Use this link to sign in to Elixir Melbourne:
 
-    #{url(~p"/sign-in/#{token}")}
+    #{url(~p"/sign-in/link?#{[token: token]}")}
 
     The link works once and expires in #{Accounts.magic_link_validity_in_minutes()} minutes. If you did not ask for it, ignore this email.
     """)

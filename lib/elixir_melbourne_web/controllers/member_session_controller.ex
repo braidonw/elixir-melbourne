@@ -10,7 +10,7 @@ defmodule ElixirMelbourneWeb.MemberSessionController do
     case Accounts.sign_in_with_magic_link(token) do
       {:ok, member} ->
         conn
-        |> put_flash(:info, "Welcome back, #{member.display_name}.")
+        |> put_flash(:info, "Signed in as #{member.display_name}.")
         |> MemberAuth.log_in_member(member, %{"remember_me" => "true"})
 
       :error ->

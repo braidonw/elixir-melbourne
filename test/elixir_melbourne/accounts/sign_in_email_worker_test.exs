@@ -19,7 +19,9 @@ defmodule ElixirMelbourne.Accounts.SignInEmailWorkerTest do
       assert email.text_body =~ "15 minutes"
       assert email.text_body =~ "ignore this email"
 
-      [token] = Regex.run(~r{/sign-in/([\w-]+)}, email.text_body, capture: :all_but_first)
+      [token] =
+        Regex.run(~r{/sign-in/link\?token=([\w-]+)}, email.text_body, capture: :all_but_first)
+
       assert {:ok, signed_in} = Accounts.sign_in_with_magic_link(token)
       assert signed_in.id == member.id
     end)

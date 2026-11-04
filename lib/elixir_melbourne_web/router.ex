@@ -30,7 +30,7 @@ defmodule ElixirMelbourneWeb.Router do
       live "/code-of-conduct", CodeOfConductLive
       live "/join", JoinLive
       live "/calendar", CalendarLive
-      live "/sign-in/:token", MagicLinkLive
+      live "/sign-in/link", MagicLinkLive
       live "/sign-up/github", GitHubSignUpLive
     end
 
