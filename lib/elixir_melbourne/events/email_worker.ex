@@ -6,6 +6,8 @@ defmodule ElixirMelbourne.Events.EmailWorker do
 
   import Swoosh.Email, except: [new: 0, new: 1]
 
+  require Logger
+
   alias ElixirMelbourne.Accounts
   alias ElixirMelbourne.Accounts.Member
   alias ElixirMelbourne.Accounts.Scope
@@ -17,7 +19,10 @@ defmodule ElixirMelbourne.Events.EmailWorker do
 
   @batch_size 100
   @max_snoozes 30
+  @snooze_base_s 5
+  @snooze_jitter_s 25
   @confirmation_unique_period_s 300
+  @change_delay_s 300
 
   @doc """
   Enqueues the RSVP confirmation for one Member. Call it inside the transaction that recorded the RSVP.
@@ -32,27 +37,51 @@ defmodule ElixirMelbourne.Events.EmailWorker do
   end
 
   @doc """
-  Enqueues one change notice for an Event, sent to whoever is Going or Maybe when it runs.
+  Enqueues the change notice for an Event, one job per 100 of the given Member ids.
+
+  Jobs wait five minutes, and an edit that lands while they wait reuses them, so a burst of edits sends one notice with the latest details.
   """
-  @spec enqueue_changed!(integer()) :: Oban.Job.t()
-  def enqueue_changed!(event_id) do
-    %{"email" => "changed", "event_id" => event_id}
-    |> new()
-    |> Oban.insert!()
+  @spec enqueue_changed!(integer(), [integer()]) :: [Oban.Job.t()]
+  def enqueue_changed!(event_id, member_ids) do
+    unique = [
+      period: :infinity,
+      keys: [:email, :event_id, :chunk],
+      states: [:available, :scheduled]
+    ]
+
+    enqueue_notices!("changed", event_id, member_ids,
+      schedule_in: @change_delay_s,
+      unique: unique
+    )
   end
 
   @doc """
-  Enqueues one cancellation notice for an Event, sent to whoever is Going or Maybe when it runs.
+  Enqueues the cancellation notice for an Event, one job per 100 of the given Member ids.
   """
-  @spec enqueue_cancelled!(integer()) :: Oban.Job.t()
-  def enqueue_cancelled!(event_id) do
-    %{"email" => "cancelled", "event_id" => event_id}
-    |> new()
-    |> Oban.insert!()
+  @spec enqueue_cancelled!(integer(), [integer()]) :: [Oban.Job.t()]
+  def enqueue_cancelled!(event_id, member_ids) do
+    enqueue_notices!("cancelled", event_id, member_ids, [])
+  end
+
+  defp enqueue_notices!(kind, event_id, member_ids, opts) do
+    member_ids
+    |> Enum.chunk_every(@batch_size)
+    |> Enum.with_index()
+    |> Enum.map(fn {chunk_ids, chunk} ->
+      %{"email" => kind, "event_id" => event_id, "chunk" => chunk, "member_ids" => chunk_ids}
+      |> new(opts)
+      |> Oban.insert!()
+    end)
   end
 
   @impl Oban.Worker
-  def perform(%Oban.Job{meta: %{"snoozed" => snoozed}}) when snoozed >= @max_snoozes do
+  def perform(%Oban.Job{meta: %{"snoozed" => snoozed}} = job) when snoozed >= @max_snoozes do
+    %Oban.Job{id: id, args: %{"email" => kind, "event_id" => event_id}} = job
+
+    Logger.warning(
+      "Events.EmailWorker dropped job #{id} after #{snoozed} rate limit snoozes. email=#{kind} event_id=#{event_id}"
+    )
+
     {:cancel, :rate_limited}
   end
 
@@ -64,20 +93,22 @@ defmodule ElixirMelbourne.Events.EmailWorker do
     confirm(event, member, Events.get_rsvp_state(Scope.for_member(member), event))
   end
 
-  def perform(%Oban.Job{args: %{"email" => "changed", "event_id" => event_id}}) do
+  def perform(%Oban.Job{args: %{"email" => "changed"} = args}) do
+    %{"event_id" => event_id, "member_ids" => member_ids} = args
     event = Events.get_event!(nil, event_id)
 
     if Events.rsvps_open?(event, DateTime.utc_now()) do
-      deliver_notices(event, &changed_email/2)
+      deliver_notices(event, member_ids, &changed_email/2)
     else
       {:cancel, :event_not_open}
     end
   end
 
-  def perform(%Oban.Job{args: %{"email" => "cancelled", "event_id" => event_id}}) do
+  def perform(%Oban.Job{args: %{"email" => "cancelled"} = args}) do
+    %{"event_id" => event_id, "member_ids" => member_ids} = args
     %Event{state: :cancelled} = event = Events.get_event!(nil, event_id)
 
-    deliver_notices(event, &cancelled_email/2)
+    deliver_notices(event, member_ids, &cancelled_email/2)
   end
 
   defp confirm(%Event{state: :published} = event, member, rsvp_state)
@@ -94,26 +125,23 @@ defmodule ElixirMelbourne.Events.EmailWorker do
     {:cancel, :event_not_open}
   end
 
-  defp deliver_notices(event, build_email) do
+  defp deliver_notices(event, member_ids, build_email) do
     event
-    |> Events.list_going_and_maybe_emails()
+    |> Events.list_going_and_maybe_emails(member_ids)
     |> Enum.map(&build_email.(&1, event))
-    |> Enum.chunk_every(@batch_size)
-    |> Enum.reduce_while(:ok, fn batch, :ok ->
-      case batch |> Mailer.deliver_many() |> delivery_result() do
-        :ok -> {:cont, :ok}
-        other -> {:halt, other}
-      end
-    end)
+    |> deliver_batch()
   end
 
-  defp delivery_result(result) do
-    case result do
-      {:ok, _} -> :ok
-      {:error, {429, _}} -> {:snooze, 5 + :rand.uniform(25)}
-      {:error, _} = error -> error
-    end
+  defp deliver_batch([]), do: :ok
+  defp deliver_batch(emails), do: emails |> Mailer.deliver_many() |> delivery_result()
+
+  defp delivery_result({:ok, _}), do: :ok
+
+  defp delivery_result({:error, {429, _}}) do
+    {:snooze, @snooze_base_s + :rand.uniform(@snooze_jitter_s)}
   end
+
+  defp delivery_result({:error, _} = error), do: error
 
   defp confirmation_email(%Member{} = member, event) do
     ics = ICalendar.render([event])

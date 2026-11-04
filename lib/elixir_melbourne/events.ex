@@ -155,7 +155,7 @@ defmodule ElixirMelbourne.Events do
     changed? = Enum.any?(@notice_fields, &Map.has_key?(changeset.changes, &1))
 
     if changed? and rsvps_open?(Repo.get!(Event, id), DateTime.utc_now()) do
-      EmailWorker.enqueue_changed!(id)
+      EmailWorker.enqueue_changed!(id, list_going_and_maybe_member_ids(id))
     end
   end
 
@@ -198,7 +198,7 @@ defmodule ElixirMelbourne.Events do
       case Repo.preload(Repo.get!(Event, id), :venue) do
         %Event{state: :published} = event ->
           if cancellable?(event, now) do
-            cancel!(event)
+            cancel_and_notify(event)
           else
             {:error, :ended}
           end
@@ -209,11 +209,10 @@ defmodule ElixirMelbourne.Events do
     end)
   end
 
-  defp cancel!(%Event{id: id} = event) do
-    with {:ok, cancelled} <- event |> Changeset.change(state: :cancelled) |> Repo.update() do
-      EmailWorker.enqueue_cancelled!(id)
-      {:ok, cancelled}
-    end
+  defp cancel_and_notify(%Event{id: id} = event) do
+    cancelled = event |> Changeset.change(state: :cancelled) |> Repo.update!()
+    EmailWorker.enqueue_cancelled!(id, list_going_and_maybe_member_ids(id))
+    {:ok, cancelled}
   end
 
   @duplicate_shift_days 28
@@ -436,14 +435,28 @@ defmodule ElixirMelbourne.Events do
   end
 
   @doc """
-  Lists the email addresses of the Members who RSVPed Going or Maybe, in Member order.
+  Lists the ids of the Members who RSVPed Going or Maybe to an Event, in Member order.
   """
-  @spec list_going_and_maybe_emails(Event.t()) :: [String.t()]
-  def list_going_and_maybe_emails(%Event{id: event_id}) do
+  @spec list_going_and_maybe_member_ids(integer()) :: [integer()]
+  def list_going_and_maybe_member_ids(event_id) do
+    Repo.all(
+      from r in Rsvp,
+        where: r.event_id == ^event_id and r.state in [:going, :maybe],
+        order_by: r.member_id,
+        select: r.member_id
+    )
+  end
+
+  @doc """
+  Lists the email addresses of those of the given Members who are still Going or Maybe, in Member order.
+  """
+  @spec list_going_and_maybe_emails(Event.t(), [integer()]) :: [String.t()]
+  def list_going_and_maybe_emails(%Event{id: event_id}, member_ids) do
     Repo.all(
       from r in Rsvp,
         join: m in assoc(r, :member),
-        where: r.event_id == ^event_id and r.state in [:going, :maybe],
+        where:
+          r.event_id == ^event_id and r.state in [:going, :maybe] and r.member_id in ^member_ids,
         order_by: m.id,
         select: m.email
     )

@@ -9,6 +9,7 @@ defmodule ElixirMelbourne.EventsTest do
   alias ElixirMelbourne.Events
   alias ElixirMelbourne.Events.EmailWorker
   alias ElixirMelbourne.Events.Event
+  alias ElixirMelbourne.Events.MelbourneTime
   alias ElixirMelbourne.Events.Rsvp
   alias ElixirMelbourne.Events.Speaker
   alias ElixirMelbourne.Events.Talk
@@ -1078,8 +1079,33 @@ defmodule ElixirMelbourne.EventsTest do
       for job <- all_enqueued(worker: EmailWorker), job.args["email"] == email, do: job.args
     end
 
+    defp local_input(days_ahead, time) do
+      date =
+        DateTime.utc_now()
+        |> DateTime.add(days_ahead, :day)
+        |> MelbourneTime.to_local()
+        |> DateTime.to_date()
+
+      "#{date}T#{time}"
+    end
+
     defp new_times_attrs do
-      %{"starts_at_local" => "2026-12-02T18:00", "ends_at_local" => "2026-12-02T21:00"}
+      %{
+        "starts_at_local" => local_input(14, "18:00"),
+        "ends_at_local" => local_input(14, "21:00")
+      }
+    end
+
+    defp attendee(event, state \\ :going) do
+      member = member_fixture()
+      rsvp_fixture(event, member, state)
+      member
+    end
+
+    defp notice_recipients do
+      assert_receive {:emails, batch}
+      refute_received {:emails, _}
+      batch |> Enum.flat_map(& &1.to) |> Enum.map(&elem(&1, 1)) |> Enum.sort()
     end
 
     test "Going and Maybe from no answer each enqueue one confirmation", %{member: member} do
@@ -1156,7 +1182,7 @@ defmodule ElixirMelbourne.EventsTest do
       venue = venue_fixture()
 
       for attrs <- [
-            %{"starts_at_local" => "2026-12-02T18:00", "ends_at_local" => "2026-12-02T21:00"},
+            new_times_attrs(),
             %{"ends_at_local" => "2099-01-01T21:00"},
             %{"venue_id" => venue.id}
           ] do
@@ -1166,15 +1192,50 @@ defmodule ElixirMelbourne.EventsTest do
             ends_at: ~U[2098-12-31 10:00:00Z]
           })
 
+        member = attendee(event)
+
         assert {:ok, _} = Events.update_event(co_host, event, attrs)
-        assert enqueued("changed") == [%{"email" => "changed", "event_id" => event.id}]
+
+        assert enqueued("changed") == [
+                 %{
+                   "email" => "changed",
+                   "event_id" => event.id,
+                   "chunk" => 0,
+                   "member_ids" => [member.id]
+                 }
+               ]
 
         Repo.delete_all(Oban.Job)
       end
     end
 
+    test "two time changes in a row insert one change job per chunk", %{co_host: co_host} do
+      event = published_event()
+      for _ <- 1..101, do: attendee(event)
+
+      assert {:ok, _} = Events.update_event(co_host, event, new_times_attrs())
+
+      assert {:ok, _} =
+               Events.update_event(co_host, event, %{"ends_at_local" => local_input(20, "21:00")})
+
+      assert enqueued("changed") |> Enum.map(& &1["chunk"]) |> Enum.sort() == [0, 1]
+    end
+
+    test "a change job waits five minutes", %{co_host: co_host} do
+      event = published_event()
+      attendee(event)
+
+      assert {:ok, _} = Events.update_event(co_host, event, new_times_attrs())
+
+      assert [%Oban.Job{state: "scheduled", scheduled_at: scheduled_at}] =
+               all_enqueued(worker: EmailWorker)
+
+      assert DateTime.diff(scheduled_at, DateTime.utc_now()) in 295..300
+    end
+
     test "changing the title or description enqueues nothing", %{co_host: co_host} do
       event = published_event()
+      attendee(event)
 
       assert {:ok, _} =
                Events.update_event(co_host, event, %{title: "Renamed", description: "New"})
@@ -1190,14 +1251,12 @@ defmodule ElixirMelbourne.EventsTest do
       started_event =
         published_event(%{starts_at: started, ends_at: DateTime.add(started, 3, :hour)})
 
-      assert {:ok, _} = Events.update_event(co_host, event_fixture(), new_times_attrs())
+      draft = event_fixture()
+      cancelled = event_fixture(%{state: :cancelled})
+      for event <- [draft, cancelled, started_event], do: attendee(event)
 
-      assert {:ok, _} =
-               Events.update_event(
-                 co_host,
-                 event_fixture(%{state: :cancelled}),
-                 new_times_attrs()
-               )
+      assert {:ok, _} = Events.update_event(co_host, draft, new_times_attrs())
+      assert {:ok, _} = Events.update_event(co_host, cancelled, new_times_attrs())
 
       assert {:ok, _} =
                Events.update_event(co_host, started_event, %{
@@ -1211,6 +1270,7 @@ defmodule ElixirMelbourne.EventsTest do
       co_host: co_host
     } do
       event = published_event()
+      attendee(event)
       {:ok, _} = Events.cancel_event(co_host, event)
       Repo.delete_all(Oban.Job)
 
@@ -1220,42 +1280,92 @@ defmodule ElixirMelbourne.EventsTest do
 
     test "a refused update enqueues nothing", %{co_host: co_host, member: member} do
       event = published_event()
+      attendee(event)
 
       assert {:error, :not_co_host} = Events.update_event(member, event, new_times_attrs())
       assert {:error, %Ecto.Changeset{}} = Events.update_event(co_host, event, %{"title" => ""})
 
       assert {:error, %Ecto.Changeset{}} =
-               Events.update_event(co_host, event, %{"starts_at_local" => "2026-12-02T22:00"})
+               Events.update_event(co_host, event, %{
+                 "starts_at_local" => local_input(30, "22:00")
+               })
 
       assert all_enqueued(worker: EmailWorker) == []
     end
 
-    test "cancelling enqueues one cancellation", %{co_host: co_host} do
+    test "cancelling inserts one cancellation job per 100 Members, each Member once", %{
+      co_host: co_host
+    } do
       event = published_event()
+      members = for _ <- 1..101, do: attendee(event)
+      attendee(event, :not_going)
 
       assert {:ok, _} = Events.cancel_event(co_host, event)
 
-      assert enqueued("cancelled") == [%{"email" => "cancelled", "event_id" => event.id}]
+      jobs = enqueued("cancelled") |> Enum.sort_by(& &1["chunk"])
+      assert Enum.map(jobs, & &1["chunk"]) == [0, 1]
+      assert Enum.map(jobs, &length(&1["member_ids"])) == [100, 1]
+      assert Enum.flat_map(jobs, & &1["member_ids"]) == Enum.map(members, & &1.id)
     end
 
     test "a refused cancel enqueues nothing", %{co_host: co_host, member: member} do
       event = published_event()
+      attendee(event)
+      draft = event_fixture()
+      attendee(draft)
 
       assert {:error, :not_co_host} = Events.cancel_event(member, event)
-      assert {:error, :not_published} = Events.cancel_event(co_host, event_fixture())
+      assert {:error, :not_published} = Events.cancel_event(co_host, draft)
       assert all_enqueued(worker: EmailWorker) == []
     end
 
-    test "list_going_and_maybe_emails/1 skips Not going and other Events" do
+    test "cancelling emails the Going and Maybe Members and not the Not going one", %{
+      co_host: co_host,
+      member: member
+    } do
+      event = published_event()
+      other = Scope.for_member(member_fixture())
+      third = Scope.for_member(member_fixture())
+      {:ok, _} = Events.rsvp(member, event, :going)
+      {:ok, _} = Events.rsvp(other, event, :maybe)
+      {:ok, _} = Events.rsvp(third, event, :not_going)
+
+      assert {:ok, _} = Events.cancel_event(co_host, event)
+      Oban.drain_queue(queue: :mailers, with_scheduled: true)
+
+      assert notice_recipients() == Enum.sort([member.member.email, other.member.email])
+    end
+
+    test "changing the time emails the Going and Maybe Members and not the Not going one", %{
+      co_host: co_host,
+      member: member
+    } do
+      event = published_event()
+      other = Scope.for_member(member_fixture())
+      third = Scope.for_member(member_fixture())
+      {:ok, _} = Events.rsvp(member, event, :going)
+      {:ok, _} = Events.rsvp(other, event, :maybe)
+      {:ok, _} = Events.rsvp(third, event, :not_going)
+
+      assert {:ok, _} = Events.update_event(co_host, event, new_times_attrs())
+      Oban.drain_queue(queue: :mailers, with_scheduled: true)
+
+      assert notice_recipients() == Enum.sort([member.member.email, other.member.email])
+    end
+
+    test "list_going_and_maybe_member_ids/1 and list_going_and_maybe_emails/2 skip Not going and other Events" do
       event = published_event()
       going = member_fixture()
       maybe = member_fixture()
+      not_going = member_fixture()
       rsvp_fixture(event, going, :going)
       rsvp_fixture(event, maybe, :maybe)
-      rsvp_fixture(event, member_fixture(), :not_going)
+      rsvp_fixture(event, not_going, :not_going)
       rsvp_fixture(published_event(), member_fixture(), :going)
 
-      assert Events.list_going_and_maybe_emails(event) == [going.email, maybe.email]
+      assert Events.list_going_and_maybe_member_ids(event.id) == [going.id, maybe.id]
+
+      assert Events.list_going_and_maybe_emails(event, [going.id, not_going.id]) == [going.email]
     end
   end
 end
