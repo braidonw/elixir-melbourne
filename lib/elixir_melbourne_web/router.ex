@@ -70,8 +70,6 @@ defmodule ElixirMelbourneWeb.Router do
     post "/sign-up/github", GitHubAuthController, :create
     post "/sign-in", MemberSessionController, :create
     delete "/sign-out", MemberSessionController, :delete
-
-    get "/members", PlaceholderController, :show
   end
 
   scope "/", ElixirMelbourneWeb do
@@ -79,6 +77,7 @@ defmodule ElixirMelbourneWeb.Router do
 
     live_session :member, on_mount: [{ElixirMelbourneWeb.MemberAuth, :require_authenticated}] do
       live "/profile", ProfileLive
+      live "/members", MemberDirectoryLive
       live "/propose", ProposalLive.Form, :new
       live "/proposals", ProposalLive.Index
       live "/proposals/:id/edit", ProposalLive.Form, :edit
