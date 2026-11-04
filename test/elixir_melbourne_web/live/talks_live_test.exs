@@ -261,12 +261,34 @@ defmodule ElixirMelbourneWeb.TalksLiveTest do
       refute has_element?(view, "#talk-media")
     end
 
-    test "shows no Coming soon on a Cancelled Event", %{conn: conn} do
-      talk = talk_fixture(event_fixture(%{state: :cancelled}))
+    test "a Cancelled Event's Talk shows its media and no Coming soon", %{conn: conn} do
+      with_media =
+        talk_fixture(event_fixture(%{state: :cancelled}), %{
+          video_url: "https://youtu.be/dQw4w9WgXcQ",
+          slides_url: "https://example.com/slides"
+        })
+
+      without_media = talk_fixture(event_fixture(%{state: :cancelled}))
+
+      {:ok, view, _html} = live(conn, ~p"/talks/#{with_media.id}")
+
+      assert has_element?(view, "#talk-video")
+      assert has_element?(view, "#talk-slides")
+      refute has_element?(view, "#talk-video-pending")
+      refute has_element?(view, "#talk-slides-pending")
+
+      {:ok, view, _html} = live(conn, ~p"/talks/#{without_media.id}")
+
+      refute has_element?(view, "#talk-media")
+    end
+
+    test "links a slides link with an uppercase scheme", %{conn: conn} do
+      talk = talk_fixture(published_event(), %{slides_url: "HTTPS://example.com/x"})
 
       {:ok, view, _html} = live(conn, ~p"/talks/#{talk.id}")
 
-      refute has_element?(view, "#talk-media")
+      assert has_element?(view, ~s(a#talk-slides[href="HTTPS://example.com/x"]))
+      refute has_element?(view, "#talk-slides-pending")
     end
   end
 

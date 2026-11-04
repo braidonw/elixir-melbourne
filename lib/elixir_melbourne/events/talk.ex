@@ -55,7 +55,7 @@ defmodule ElixirMelbourne.Events.Talk do
     |> validate_length(:video_url, max: 500)
     |> validate_length(:slides_url, max: 500)
     |> validate_change(:video_url, &validate_youtube_url/2)
-    |> validate_change(:slides_url, &validate_https_url/2)
+    |> validate_change(:slides_url, &validate_slides_url/2)
   end
 
   defp trim_url(nil), do: nil
@@ -72,17 +72,16 @@ defmodule ElixirMelbourne.Events.Talk do
   def youtube_id(nil), do: nil
 
   def youtube_id(url) when is_binary(url) do
-    case URI.new(String.trim(url)) do
-      {:ok, %URI{scheme: "https", host: host} = uri} when host in @youtube_hosts ->
-        uri |> candidate_id() |> valid_id()
-
-      {:ok, %URI{}} ->
-        nil
-
-      {:error, _part} ->
-        nil
-    end
+    if String.valid?(url), do: url |> String.trim() |> URI.new() |> parsed_youtube_id()
   end
+
+  defp parsed_youtube_id({:ok, %URI{scheme: "https", host: host} = uri})
+       when host in @youtube_hosts do
+    uri |> candidate_id() |> valid_id()
+  end
+
+  defp parsed_youtube_id({:ok, %URI{}}), do: nil
+  defp parsed_youtube_id({:error, _part}), do: nil
 
   defp candidate_id(%URI{host: "youtu.be", path: path}) do
     case segments(path) do
@@ -112,15 +111,23 @@ defmodule ElixirMelbourne.Events.Talk do
     if youtube_id(value), do: [], else: [{field, "must be a YouTube link"}]
   end
 
-  defp validate_https_url(field, value) do
-    if https_url?(value), do: [], else: [{field, "must be an https link"}]
+  @doc """
+  The slides link when it is an https link with a host, or nil.
+  """
+  @spec slides_link(String.t() | nil) :: String.t() | nil
+  def slides_link(nil), do: nil
+
+  def slides_link(url) when is_binary(url) do
+    if String.valid?(url) and
+         match?(
+           {:ok, %URI{scheme: "https", host: host}} when is_binary(host) and host != "",
+           URI.new(url)
+         ),
+       do: url
   end
 
-  defp https_url?(value) do
-    match?(
-      {:ok, %URI{scheme: "https", host: host}} when is_binary(host) and host != "",
-      URI.new(value)
-    )
+  defp validate_slides_url(field, value) do
+    if slides_link(value), do: [], else: [{field, "must be an https link"}]
   end
 
   @doc """

@@ -1125,6 +1125,48 @@ defmodule ElixirMelbourne.EventsTest do
       end
     end
 
+    test "youtube_id/1 reads the id from the query however the link is shaped" do
+      assert Talk.youtube_id("https://www.youtube.com/watch?v=dQw4w9WgXcQ&v=aaaaaaaaaaa") ==
+               "aaaaaaaaaaa"
+
+      assert Talk.youtube_id("https://www.youtube.com/watch?v=%zz") == nil
+      assert Talk.youtube_id("https://www.youtube.com/watch?") == nil
+
+      assert Talk.youtube_id("https://www.youtube.com/watch?v=%FF%FE%FD%FC%FB%FA%F9%F8%F7%F6%F5") ==
+               nil
+
+      assert Talk.youtube_id(<<255, 254>>) == nil
+      assert Talk.youtube_id(nil) == nil
+    end
+
+    test "slides_link/1 accepts https with any scheme case and refuses the rest" do
+      assert Talk.slides_link("https://example.com/s") == "https://example.com/s"
+      assert Talk.slides_link("HTTPS://example.com/s") == "HTTPS://example.com/s"
+      assert Talk.slides_link("http://example.com/s") == nil
+      assert Talk.slides_link("javascript:alert(1)") == nil
+      assert Talk.slides_link("https://") == nil
+      assert Talk.slides_link(<<255, 254>>) == nil
+      assert Talk.slides_link(nil) == nil
+    end
+
+    test "invalid UTF-8 in either link is a changeset error, not a crash", ctx do
+      %{talk: talk, linked: linked} = ctx
+      bad = <<255, 254>>
+
+      assert {:error, changeset} =
+               Events.update_talk_details(linked, talk, %{"video_url" => bad, "slides_url" => bad})
+
+      assert %{video_url: ["must be a YouTube link"], slides_url: ["must be an https link"]} =
+               errors_on(changeset)
+    end
+
+    test "accepts a slides link with an uppercase scheme", %{talk: talk, linked: linked} do
+      assert {:ok, saved} =
+               Events.update_talk_details(linked, talk, %{"slides_url" => "HTTPS://example.com/x"})
+
+      assert saved.slides_url == "HTTPS://example.com/x"
+    end
+
     test "refuses a slides link that is not https", %{talk: talk, linked: linked} do
       assert {:error, changeset} =
                Events.update_talk_details(linked, talk, %{"slides_url" => "http://example.com/s"})

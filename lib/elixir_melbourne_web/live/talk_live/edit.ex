@@ -3,8 +3,6 @@ defmodule ElixirMelbourneWeb.TalkLive.Edit do
 
   alias ElixirMelbourne.Events
 
-  @refusal "Only this Talk's Speakers and Co-hosts can edit it."
-
   @impl true
   def mount(%{"id" => id}, _session, socket) do
     talk = Events.get_talk!(socket.assigns.current_scope, id)
@@ -46,7 +44,7 @@ defmodule ElixirMelbourneWeb.TalkLive.Edit do
 
   defp refuse(socket, talk_id) do
     socket
-    |> put_flash(:error, @refusal)
+    |> put_flash(:error, "Only this Talk's Speakers and Co-hosts can edit it.")
     |> push_navigate(to: ~p"/talks/#{talk_id}")
   end
 

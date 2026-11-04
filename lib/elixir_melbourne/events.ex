@@ -364,7 +364,7 @@ defmodule ElixirMelbourne.Events do
   def can_edit_talk?(nil, %Talk{}), do: false
 
   def can_edit_talk?(%Scope{member: %Member{id: member_id}} = scope, %Talk{} = talk) do
-    Scope.co_host?(scope) or Enum.any?(talk.speakers, &(&1.member_id == member_id))
+    Scope.co_host?(scope) or speaker?(talk, member_id)
   end
 
   @doc """
@@ -378,12 +378,16 @@ defmodule ElixirMelbourne.Events do
     Repo.transact(fn ->
       stored = Talk |> Repo.get!(id) |> Repo.preload(:speakers)
 
-      if Accounts.co_host?(actor) or Enum.any?(stored.speakers, &(&1.member_id == member_id)) do
+      if Accounts.co_host?(actor) or speaker?(stored, member_id) do
         stored |> Talk.details_changeset(attrs) |> Repo.update()
       else
         {:error, :not_allowed}
       end
     end)
+  end
+
+  defp speaker?(%Talk{speakers: speakers}, member_id) do
+    Enum.any?(speakers, &(&1.member_id == member_id))
   end
 
   @media_window_days 28

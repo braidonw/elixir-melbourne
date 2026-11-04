@@ -17,15 +17,12 @@ defmodule ElixirMelbourneWeb.TalkLive.Show do
      |> assign(:page_title, talk.title)
      |> assign(:talk, talk)
      |> assign(:video_id, Talk.youtube_id(talk.video_url))
-     |> assign(:slides_url, https_url(talk.slides_url))
+     |> assign(:slides_url, Talk.slides_link(talk.slides_url))
      |> assign(:media_pending?, Events.media_pending?(talk, DateTime.utc_now()))
      |> assign(:can_edit?, Events.can_edit_talk?(socket.assigns.current_scope, talk))
      |> assign(:other_talks?, other_talks != [])
      |> stream(:other_talks, other_talks, dom_id: &"other-talk-#{&1.id}")}
   end
-
-  defp https_url("https://" <> _ = url), do: url
-  defp https_url(_other), do: nil
 
   @impl true
   def render(assigns) do
@@ -70,7 +67,7 @@ defmodule ElixirMelbourneWeb.TalkLive.Show do
           <p :if={!@video_id && @media_pending?} id="talk-video-pending" class="text-muted">
             Video: Coming soon
           </p>
-          <.link
+          <a
             :if={@slides_url}
             id="talk-slides"
             href={@slides_url}
@@ -78,7 +75,7 @@ defmodule ElixirMelbourneWeb.TalkLive.Show do
             class="inline-flex min-h-11 items-center font-semibold"
           >
             <.icon name="hero-presentation-chart-bar" class="me-2 size-5" /> Slides
-          </.link>
+          </a>
           <p :if={!@slides_url && @media_pending?} id="talk-slides-pending" class="text-muted">
             Slides: Coming soon
           </p>
