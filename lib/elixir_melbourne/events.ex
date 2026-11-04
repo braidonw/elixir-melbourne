@@ -354,6 +354,49 @@ defmodule ElixirMelbourne.Events do
   @spec change_talk(Talk.t(), map()) :: Changeset.t()
   def change_talk(%Talk{} = talk, attrs \\ %{}), do: Talk.co_host_changeset(talk, attrs)
 
+  @spec change_talk_details(Talk.t(), map()) :: Changeset.t()
+  def change_talk_details(%Talk{} = talk, attrs \\ %{}), do: Talk.details_changeset(talk, attrs)
+
+  @doc """
+  Whether the scope may edit a Talk's details. A Co-host, or a Member linked as a Speaker on the Talk. The Speakers must be preloaded.
+  """
+  @spec can_edit_talk?(Scope.t() | nil, Talk.t()) :: boolean()
+  def can_edit_talk?(nil, %Talk{}), do: false
+
+  def can_edit_talk?(%Scope{member: %Member{id: member_id}} = scope, %Talk{} = talk) do
+    Scope.co_host?(scope) or Enum.any?(talk.speakers, &(&1.member_id == member_id))
+  end
+
+  @doc """
+  Updates a Talk's title, abstract, video URL and slides link.
+
+  Allowed for a Co-host or a Member linked as a Speaker on the Talk. Both are checked against the database, not the passed Talk.
+  """
+  @spec update_talk_details(Scope.t(), Talk.t(), map()) ::
+          {:ok, Talk.t()} | {:error, Changeset.t() | :not_allowed}
+  def update_talk_details(%Scope{member: %Member{id: member_id}} = actor, %Talk{id: id}, attrs) do
+    Repo.transact(fn ->
+      stored = Talk |> Repo.get!(id) |> Repo.preload(:speakers)
+
+      if Accounts.co_host?(actor) or Enum.any?(stored.speakers, &(&1.member_id == member_id)) do
+        stored |> Talk.details_changeset(attrs) |> Repo.update()
+      else
+        {:error, :not_allowed}
+      end
+    end)
+  end
+
+  @media_window_days 28
+
+  @doc """
+  Whether a missing video or slides link should read "Coming soon". True for a Talk on a Published Event until four weeks after the Event ends. The Event must be preloaded.
+  """
+  @spec media_pending?(Talk.t(), DateTime.t()) :: boolean()
+  def media_pending?(%Talk{event: %Event{} = event}, %DateTime{} = now) do
+    deadline = DateTime.add(event.ends_at, @media_window_days, :day)
+    event.state == :published and DateTime.compare(now, deadline) == :lt
+  end
+
   @spec create_talk(Scope.t(), Event.t(), map()) ::
           {:ok, Talk.t()} | {:error, Changeset.t() | :not_co_host}
   def create_talk(%Scope{} = actor, %Event{id: event_id}, attrs) do
