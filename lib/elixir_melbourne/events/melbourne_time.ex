@@ -19,6 +19,18 @@ defmodule ElixirMelbourne.Events.MelbourneTime do
     end
   end
 
+  @doc """
+  The UTC start of a Melbourne date and the UTC start of the next one.
+  """
+  @spec day_range(Date.t()) :: {DateTime.t(), DateTime.t()}
+  def day_range(%Date{} = date) do
+    {midnight_utc(date), midnight_utc(Date.add(date, 1))}
+  end
+
+  defp midnight_utc(date) do
+    date |> DateTime.new!(~T[00:00:00], @zone) |> DateTime.shift_zone!("Etc/UTC")
+  end
+
   @spec to_local(DateTime.t()) :: DateTime.t()
   def to_local(%DateTime{} = utc), do: DateTime.shift_zone!(utc, @zone)
 end

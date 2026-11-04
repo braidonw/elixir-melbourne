@@ -23,6 +23,7 @@ defmodule ElixirMelbourne.Events.EmailWorker do
   @snooze_jitter_s 25
   @confirmation_unique_period_s 300
   @change_delay_s 300
+  @announcement_spacing_s 2
 
   @doc """
   Enqueues the RSVP confirmation for one Member. Call it inside the transaction that recorded the RSVP.
@@ -63,15 +64,55 @@ defmodule ElixirMelbourne.Events.EmailWorker do
     enqueue_notices!("cancelled", event_id, member_ids, [])
   end
 
+  @doc """
+  Enqueues the Announcement for a newly Published Event, one job per 100 of the given Member ids.
+
+  Jobs are spaced two seconds apart so a large list does not hit the send rate limit at once.
+  """
+  @spec enqueue_announcements!(integer(), [integer()]) :: [Oban.Job.t()]
+  def enqueue_announcements!(event_id, member_ids) do
+    insert_chunks!(member_ids, fn chunk_ids, chunk ->
+      new(
+        %{"email" => "announcement", "event_id" => event_id, "member_ids" => chunk_ids},
+        schedule_in: chunk * @announcement_spacing_s
+      )
+    end)
+  end
+
+  @doc """
+  Enqueues the Reminder for an Event on the given date, one job per 100 of the given Member ids.
+
+  The same Event, date and Members are never queued twice, so a second sweep adds nothing.
+  """
+  @spec enqueue_reminders!(integer(), Date.t(), [integer()]) :: [Oban.Job.t()]
+  def enqueue_reminders!(event_id, %Date{} = date, member_ids) do
+    insert_chunks!(member_ids, fn chunk_ids, _chunk ->
+      new(
+        %{
+          "email" => "reminder",
+          "event_id" => event_id,
+          "date" => Date.to_iso8601(date),
+          "member_ids" => chunk_ids
+        },
+        unique: [period: :infinity]
+      )
+    end)
+  end
+
   defp enqueue_notices!(kind, event_id, member_ids, opts) do
+    insert_chunks!(member_ids, fn chunk_ids, chunk ->
+      new(
+        %{"email" => kind, "event_id" => event_id, "chunk" => chunk, "member_ids" => chunk_ids},
+        opts
+      )
+    end)
+  end
+
+  defp insert_chunks!(member_ids, build_job) do
     member_ids
     |> Enum.chunk_every(@batch_size)
     |> Enum.with_index()
-    |> Enum.map(fn {chunk_ids, chunk} ->
-      %{"email" => kind, "event_id" => event_id, "chunk" => chunk, "member_ids" => chunk_ids}
-      |> new(opts)
-      |> Oban.insert!()
-    end)
+    |> Enum.map(fn {chunk_ids, chunk} -> chunk_ids |> build_job.(chunk) |> Oban.insert!() end)
   end
 
   @impl Oban.Worker
@@ -111,6 +152,36 @@ defmodule ElixirMelbourne.Events.EmailWorker do
     deliver_notices(event, member_ids, &cancelled_email/2)
   end
 
+  def perform(%Oban.Job{args: %{"email" => "announcement"} = args}) do
+    %{"event_id" => event_id, "member_ids" => member_ids} = args
+    event = Events.get_event!(nil, event_id)
+
+    if Events.rsvps_open?(event, DateTime.utc_now()) do
+      member_ids
+      |> Accounts.list_announcement_recipients()
+      |> deliver_to_members(event, &announcement_email/2)
+    else
+      {:cancel, :event_not_open}
+    end
+  end
+
+  def perform(%Oban.Job{args: %{"email" => "reminder_sweep"}}) do
+    Events.enqueue_reminders!(DateTime.utc_now())
+  end
+
+  def perform(%Oban.Job{args: %{"email" => "reminder"} = args}) do
+    %{"event_id" => event_id, "member_ids" => member_ids} = args
+    event = Events.get_event!(nil, event_id)
+
+    if Events.rsvps_open?(event, DateTime.utc_now()) do
+      event
+      |> Events.list_reminder_recipients(member_ids)
+      |> deliver_to_members(event, &reminder_email/2)
+    else
+      {:cancel, :event_not_open}
+    end
+  end
+
   defp confirm(%Event{state: :published} = event, member, rsvp_state)
        when rsvp_state in [:going, :maybe] do
     member |> confirmation_email(event) |> Mailer.deliver() |> delivery_result()
@@ -128,6 +199,12 @@ defmodule ElixirMelbourne.Events.EmailWorker do
   defp deliver_notices(event, member_ids, build_email) do
     event
     |> Events.list_going_and_maybe_emails(member_ids)
+    |> Enum.map(&build_email.(&1, event))
+    |> deliver_batch()
+  end
+
+  defp deliver_to_members(members, event, build_email) do
+    members
     |> Enum.map(&build_email.(&1, event))
     |> deliver_batch()
   end
@@ -191,6 +268,64 @@ defmodule ElixirMelbourne.Events.EmailWorker do
     Event page: #{event_url(event)}
     """)
   end
+
+  defp announcement_email(%Member{} = member, event) do
+    unsubscribe_url = unsubscribe_url(member, :announcements)
+
+    member.email
+    |> base_email()
+    |> unsubscribe_headers(unsubscribe_url)
+    |> subject("New event: #{single_line(event.title)}")
+    |> text_body("""
+    #{event.title} is open for RSVPs.
+
+    When: #{EventTime.range(event.starts_at, event.ends_at)}
+    Where: #{event.venue.name}
+
+    Event page: #{event_url(event)}
+
+    You get this email because you are a Member of Elixir Melbourne with Announcements on. Unsubscribe from Announcements: #{unsubscribe_url}
+
+    Elixir Melbourne
+    """)
+  end
+
+  defp reminder_email(%Member{} = member, event) do
+    unsubscribe_url = unsubscribe_url(member, :reminders)
+
+    member.email
+    |> base_email()
+    |> unsubscribe_headers(unsubscribe_url)
+    |> subject("Tomorrow: #{single_line(event.title)}")
+    |> text_body("""
+    #{event.title} is tomorrow.
+
+    When: #{EventTime.range(event.starts_at, event.ends_at)}
+    Where: #{venue_line(event)}
+    Access: #{access_notes(event.venue)}
+
+    Event page: #{event_url(event)}
+
+    You get this email because you are a Member of Elixir Melbourne with Reminders on. Unsubscribe from Reminders: #{unsubscribe_url}
+
+    Elixir Melbourne
+    """)
+  end
+
+  defp unsubscribe_headers(email, unsubscribe_url) do
+    email
+    |> header("List-Unsubscribe", "<#{unsubscribe_url}>")
+    |> header("List-Unsubscribe-Post", "List-Unsubscribe=One-Click")
+  end
+
+  defp unsubscribe_url(member, kind) do
+    url(~p"/unsubscribe?#{[token: Accounts.unsubscribe_token(member, kind)]}")
+  end
+
+  defp access_notes(%{access_notes: notes}) when notes in [nil, ""],
+    do: "No access notes for this Venue."
+
+  defp access_notes(%{access_notes: notes}), do: notes
 
   defp base_email(address) do
     Swoosh.Email.new()

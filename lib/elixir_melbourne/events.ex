@@ -116,6 +116,21 @@ defmodule ElixirMelbourne.Events do
     |> Repo.all()
   end
 
+  @doc """
+  Lists the Published Events that start on the given date in Melbourne time, earliest start first, with their Venue.
+  """
+  @spec list_published_events_on(Date.t()) :: [Event.t()]
+  def list_published_events_on(%Date{} = date) do
+    {from_utc, to_utc} = MelbourneTime.day_range(date)
+
+    Repo.all(
+      from e in Event,
+        where: e.state == :published and e.starts_at >= ^from_utc and e.starts_at < ^to_utc,
+        order_by: [asc: e.starts_at, asc: e.id],
+        preload: :venue
+    )
+  end
+
   defp upcoming_query(now) do
     now = DateTime.truncate(now, :second)
 
@@ -161,6 +176,8 @@ defmodule ElixirMelbourne.Events do
 
   @doc """
   Moves a Draft Event to Published and records when.
+
+  Queues one Announcement to every confirmed Member with Announcements on. Publishing happens once, so editing the Event never queues it again.
   """
   @spec publish_event(Scope.t(), Event.t()) ::
           {:ok, Event.t()} | {:error, :not_co_host | :not_draft}
@@ -168,14 +185,34 @@ defmodule ElixirMelbourne.Events do
     as_co_host(actor, fn ->
       case Repo.preload(Repo.get!(Event, id), :venue) do
         %Event{state: :draft} = event ->
-          event
-          |> Changeset.change(state: :published, published_at: DateTime.utc_now(:second))
-          |> Repo.update()
+          published =
+            event
+            |> Changeset.change(state: :published, published_at: DateTime.utc_now(:second))
+            |> Repo.update!()
+
+          EmailWorker.enqueue_announcements!(id, Accounts.list_announcement_member_ids())
+          {:ok, published}
 
         %Event{state: state} when state in [:published, :cancelled] ->
           {:error, :not_draft}
       end
     end)
+  end
+
+  @doc """
+  Queues a Reminder for each Published Event that starts tomorrow in Melbourne time, to the Members who are Going or Maybe.
+
+  Reminder preferences are checked when the Reminder is sent. An Event Published after the sweep gets no Reminder.
+  """
+  @spec enqueue_reminders!(DateTime.t()) :: :ok
+  def enqueue_reminders!(%DateTime{} = now) do
+    tomorrow = now |> MelbourneTime.to_local() |> DateTime.to_date() |> Date.add(1)
+
+    for %Event{id: id} <- list_published_events_on(tomorrow) do
+      EmailWorker.enqueue_reminders!(id, tomorrow, list_going_and_maybe_member_ids(id))
+    end
+
+    :ok
   end
 
   @doc """
@@ -459,6 +496,22 @@ defmodule ElixirMelbourne.Events do
           r.event_id == ^event_id and r.state in [:going, :maybe] and r.member_id in ^member_ids,
         order_by: m.id,
         select: m.email
+    )
+  end
+
+  @doc """
+  Lists those of the given Members who are still Going or Maybe, confirmed and have Reminders on, in Member order.
+  """
+  @spec list_reminder_recipients(Event.t(), [integer()]) :: [Member.t()]
+  def list_reminder_recipients(%Event{id: event_id}, member_ids) do
+    Repo.all(
+      from r in Rsvp,
+        join: m in assoc(r, :member),
+        where:
+          r.event_id == ^event_id and r.state in [:going, :maybe] and r.member_id in ^member_ids and
+            not is_nil(m.confirmed_at) and m.reminders,
+        order_by: m.id,
+        select: m
     )
   end
 

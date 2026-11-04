@@ -6,6 +6,7 @@ defmodule ElixirMelbourne.Events.EmailWorkerTest do
   import ExUnit.CaptureLog
   import Swoosh.TestAssertions
 
+  alias ElixirMelbourne.Accounts
   alias ElixirMelbourne.Accounts.Scope
   alias ElixirMelbourne.Events
   alias ElixirMelbourne.Events.EmailWorker
@@ -182,6 +183,207 @@ defmodule ElixirMelbourne.Events.EmailWorkerTest do
       assert :ok = perform_job(EmailWorker, notice_args("changed", ctx.event, [not_going]))
       assert :ok = perform_job(EmailWorker, notice_args("changed", ctx.event, []))
       assert sent_batches() == []
+    end
+  end
+
+  describe "announcements" do
+    defp announcement_args(event, members) do
+      %{
+        "email" => "announcement",
+        "event_id" => event.id,
+        "member_ids" => Enum.map(members, & &1.id)
+      }
+    end
+
+    defp unsubscribe_token(email, kind) do
+      assert %{"List-Unsubscribe" => "<" <> rest, "List-Unsubscribe-Post" => post} =
+               email.headers
+
+      assert post == "List-Unsubscribe=One-Click"
+      url = String.trim_trailing(rest, ">")
+      assert url =~ "/unsubscribe?token="
+      %URI{query: query} = URI.parse(url)
+      %{"token" => token} = URI.decode_query(query)
+      assert {:ok, _member, ^kind} = Accounts.unsubscribe(token)
+      token
+    end
+
+    test "emails each eligible Member the Event with their own unsubscribe link" do
+      event = published_event()
+      first = member_fixture()
+      second = member_fixture()
+
+      assert :ok = perform_job(EmailWorker, announcement_args(event, [first, second]))
+
+      assert [[a, b]] = sent_batches()
+      assert a.to == [{"", first.email}]
+      assert b.to == [{"", second.email}]
+
+      for email <- [a, b] do
+        assert email.from == @from
+        assert email.subject == "New event: Big night"
+        assert email.text_body =~ "Where: Hub\n"
+        assert email.text_body =~ "/events/#{event.id}"
+        assert email.text_body =~ "Elixir Melbourne"
+        refute email.text_body =~ "Collins Street"
+      end
+
+      token_a = unsubscribe_token(a, :announcements)
+      assert a.text_body =~ token_a
+      assert %{announcements: false} = Repo.get!(Accounts.Member, first.id)
+      assert %{announcements: true} = Repo.get!(Accounts.Member, second.id)
+      refute unsubscribe_token(b, :announcements) == token_a
+    end
+
+    test "sends only to the Members in its job who are still confirmed and opted in" do
+      event = published_event()
+      eligible = member_fixture()
+      opted_out = member_fixture(%{announcements: false})
+      unconfirmed = member_fixture(%{confirmed_at: nil})
+
+      assert :ok =
+               perform_job(
+                 EmailWorker,
+                 announcement_args(event, [eligible, opted_out, unconfirmed])
+               )
+
+      assert [[email]] = sent_batches()
+      assert email.to == [{"", eligible.email}]
+    end
+
+    test "cancels and sends nothing for a Cancelled Event or one that has started" do
+      member = member_fixture()
+      cancelled = published_event(%{state: :cancelled})
+      started_at = DateTime.add(DateTime.utc_now(:second), -1, :hour)
+      started = published_event(%{starts_at: started_at})
+
+      for event <- [cancelled, started] do
+        assert {:cancel, :event_not_open} =
+                 perform_job(EmailWorker, announcement_args(event, [member]))
+      end
+
+      assert sent_batches() == []
+    end
+
+    test "a snoozed second chunk does not resend the first chunk" do
+      co_host = member_fixture(%{co_host: true})
+      for _ <- 1..100, do: member_fixture()
+      event = event_fixture(%{venue_id: venue_fixture().id})
+      original = Application.fetch_env!(:elixir_melbourne, ElixirMelbourne.Mailer)
+      on_exit(fn -> Application.put_env(:elixir_melbourne, ElixirMelbourne.Mailer, original) end)
+
+      assert {:ok, _} = Events.publish_event(Scope.for_member(co_host), event)
+
+      [first, second] =
+        [worker: EmailWorker] |> all_enqueued() |> Enum.sort_by(& &1.scheduled_at, DateTime)
+
+      assert :ok = perform_job(EmailWorker, first.args)
+      rate_limit!()
+      assert {:snooze, seconds} = perform_job(EmailWorker, second.args)
+      assert seconds in 6..30
+
+      Application.put_env(:elixir_melbourne, ElixirMelbourne.Mailer,
+        adapter: Swoosh.Adapters.Test
+      )
+
+      assert :ok = perform_job(EmailWorker, second.args)
+
+      batches = sent_batches()
+      assert Enum.map(batches, &length/1) == [100, 1]
+      addresses = batches |> List.flatten() |> Enum.flat_map(& &1.to)
+      assert length(Enum.uniq(addresses)) == 101
+    end
+  end
+
+  describe "reminders" do
+    defp reminder_args(event, members) do
+      %{
+        "email" => "reminder",
+        "event_id" => event.id,
+        "date" => "2027-01-01",
+        "member_ids" => Enum.map(members, & &1.id)
+      }
+    end
+
+    setup do
+      venue =
+        venue_fixture(%{name: "Hub", address: "1 Collins Street", access_notes: "Ring bell 4"})
+
+      event = event_fixture(%{state: :published, venue_id: venue.id, title: "Big night"})
+      going = member_fixture()
+      maybe = member_fixture()
+      not_going = member_fixture()
+      opted_out = member_fixture(%{reminders: false})
+      unconfirmed = member_fixture(%{confirmed_at: nil})
+      rsvp_fixture(event, going, :going)
+      rsvp_fixture(event, maybe, :maybe)
+      rsvp_fixture(event, not_going, :not_going)
+      rsvp_fixture(event, opted_out, :going)
+      rsvp_fixture(event, unconfirmed, :going)
+
+      %{
+        event: event,
+        going: going,
+        maybe: maybe,
+        all: [going, maybe, not_going, opted_out, unconfirmed, member_fixture()]
+      }
+    end
+
+    test "goes to confirmed Going and Maybe Members with Reminders on, with the access notes",
+         ctx do
+      assert :ok = perform_job(EmailWorker, reminder_args(ctx.event, ctx.all))
+
+      assert [[first, second]] = sent_batches()
+      assert first.to == [{"", ctx.going.email}]
+      assert second.to == [{"", ctx.maybe.email}]
+
+      for email <- [first, second] do
+        assert email.from == @from
+        assert email.subject == "Tomorrow: Big night"
+        assert email.text_body =~ "Where: Hub, 1 Collins Street"
+        assert email.text_body =~ "Access: Ring bell 4"
+        assert email.text_body =~ "/events/#{ctx.event.id}"
+        assert email.text_body =~ "Elixir Melbourne"
+      end
+
+      token = unsubscribe_token(first, :reminders)
+      assert first.text_body =~ token
+      assert %{reminders: false, announcements: true} = Repo.get!(Accounts.Member, ctx.going.id)
+    end
+
+    test "says so when the Venue has no access notes", ctx do
+      venue = venue_fixture(%{access_notes: nil})
+      event = event_fixture(%{state: :published, venue_id: venue.id})
+      rsvp_fixture(event, ctx.going, :going)
+
+      assert :ok = perform_job(EmailWorker, reminder_args(event, [ctx.going]))
+
+      assert [[email]] = sent_batches()
+      assert email.text_body =~ "Access: No access notes for this Venue."
+    end
+
+    test "cancels and sends nothing for a Cancelled Event", ctx do
+      cancelled = cancel!(ctx.event)
+
+      assert {:cancel, :event_not_open} =
+               perform_job(EmailWorker, reminder_args(cancelled, ctx.all))
+
+      assert sent_batches() == []
+    end
+
+    test "the daily sweep job runs the sweep" do
+      assert :ok = perform_job(EmailWorker, %{"email" => "reminder_sweep"})
+    end
+
+    test "the sweep is scheduled daily at 9am Melbourne time" do
+      assert {"0 9 * * *", EmailWorker, opts} =
+               :elixir_melbourne
+               |> Application.fetch_env!(Oban)
+               |> Keyword.fetch!(:crontab)
+               |> List.first()
+
+      assert opts[:args] == %{"email" => "reminder_sweep"}
+      assert opts[:timezone] == "Australia/Melbourne"
     end
   end
 
