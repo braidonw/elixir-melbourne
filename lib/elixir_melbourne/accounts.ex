@@ -16,8 +16,8 @@ defmodule ElixirMelbourne.Accounts do
 
   @session_validity_in_days 14
   @magic_link_validity_in_minutes 15
-  @max_email_length 160
   @sign_in_emails_per_hour 50
+  @sign_in_emails_per_member_per_hour 3
 
   @type github_identity :: ElixirMelbourne.GitHub.identity()
   @type github_prefill :: %{
@@ -116,11 +116,15 @@ defmodule ElixirMelbourne.Accounts do
   end
 
   @doc """
-  Lists Members by display name, ignoring case.
+  Lists confirmed Members by display name, ignoring case.
   """
   @spec list_members() :: [Member.t()]
   def list_members do
-    Repo.all(from m in Member, order_by: fragment("? COLLATE NOCASE", m.display_name))
+    Repo.all(
+      from m in Member,
+        where: not is_nil(m.confirmed_at),
+        order_by: fragment("? COLLATE NOCASE", m.display_name)
+    )
   end
 
   @spec get_member!(integer() | String.t()) :: Member.t()
@@ -239,15 +243,23 @@ defmodule ElixirMelbourne.Accounts do
 
     case Changeset.apply_action(changeset, :validate) do
       {:ok, %Member{email: email}} ->
-        member = Repo.get_by(Member, email: email) || register_member(changeset)
-        enqueue_sign_in_email(member)
+        {:ok, :ok} = Repo.transact(fn -> {:ok, register_and_email(changeset, email)} end)
+        :ok
 
       {:error, %Changeset{} = changeset} ->
         {:error, changeset}
     end
   end
 
-  defp register_member(changeset), do: Repo.insert!(changeset)
+  defp register_and_email(changeset, email) do
+    if sign_in_ceiling_reached?() do
+      :ok
+    else
+      member = Repo.get_by(Member, email: email) || Repo.insert!(changeset)
+      enqueue_sign_in_email(member)
+      :ok
+    end
+  end
 
   @doc """
   Emails a sign-in link to the Member with the given address, if there is one.
@@ -258,9 +270,9 @@ defmodule ElixirMelbourne.Accounts do
   def request_sign_in_link(email) when is_binary(email) do
     email = String.trim(email)
 
-    if String.length(email) <= @max_email_length and String.contains?(email, "@") do
+    if String.length(email) <= Member.email_max_length() and String.contains?(email, "@") do
       case Repo.get_by(Member, email: email) do
-        %Member{} = member -> enqueue_sign_in_email(member)
+        %Member{} = member -> request_link_for(member)
         nil -> :ok
       end
     else
@@ -268,24 +280,52 @@ defmodule ElixirMelbourne.Accounts do
     end
   end
 
+  defp request_link_for(%Member{} = member) do
+    if sign_in_ceiling_reached?() do
+      :ok
+    else
+      enqueue_sign_in_email(member)
+      :ok
+    end
+  end
+
   defp enqueue_sign_in_email(%Member{id: member_id}) do
-    if count_recent_sign_in_emails() >= @sign_in_emails_per_hour do
-      Logger.warning("Sign-in email ceiling reached")
+    if count_recent_sign_in_emails(member_id) >= @sign_in_emails_per_member_per_hour do
+      Logger.warning("Sign-in email limit reached for a Member")
     else
       SignInEmailWorker.enqueue!(member_id)
     end
+  end
 
-    :ok
+  defp sign_in_ceiling_reached? do
+    reached? = count_recent_sign_in_emails() >= @sign_in_emails_per_hour
+    if reached?, do: Logger.warning("Sign-in email ceiling reached")
+    reached?
   end
 
   defp count_recent_sign_in_emails do
-    worker = inspect(SignInEmailWorker)
+    Repo.aggregate(recent_sign_in_emails_query(), :count)
+  end
 
+  defp count_recent_sign_in_emails(member_id) do
     Repo.aggregate(
-      from(j in Oban.Job, where: j.worker == ^worker and j.inserted_at > ago(1, "hour")),
+      from(j in recent_sign_in_emails_query(),
+        where: fragment("json_extract(?, '$.member_id')", j.args) == ^member_id
+      ),
       :count
     )
   end
+
+  defp recent_sign_in_emails_query do
+    worker = inspect(SignInEmailWorker)
+    from j in Oban.Job, where: j.worker == ^worker and j.inserted_at > ago(1, "hour")
+  end
+
+  @doc """
+  How long a magic-link token works.
+  """
+  @spec magic_link_validity_in_minutes() :: pos_integer()
+  def magic_link_validity_in_minutes, do: @magic_link_validity_in_minutes
 
   @doc """
   Creates a magic-link token for the Member and returns the URL-safe token to email.
@@ -329,8 +369,8 @@ defmodule ElixirMelbourne.Accounts do
     result =
       Repo.transact(fn ->
         case Repo.one(magic_link_query(hash)) do
-          {member, member_token} ->
-            Repo.delete!(member_token)
+          {member, _member_token} ->
+            Repo.delete_all(login_tokens_query(member))
             {:ok, confirm_member!(member)}
 
           nil ->
@@ -342,6 +382,10 @@ defmodule ElixirMelbourne.Accounts do
       {:ok, member} -> {:ok, member}
       {:error, :invalid_token} -> :error
     end
+  end
+
+  defp login_tokens_query(%Member{id: member_id}) do
+    from t in MemberToken, where: t.member_id == ^member_id and t.context == "login"
   end
 
   defp magic_link_query(hash) do

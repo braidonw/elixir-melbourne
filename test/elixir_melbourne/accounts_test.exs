@@ -411,8 +411,34 @@ defmodule ElixirMelbourne.AccountsTest do
         end)
 
       assert log =~ "Sign-in email ceiling reached"
+      refute Repo.get_by(Member, email: "new@example.com")
       assert length(sign_in_jobs()) == 50
       refute Enum.any?(sign_in_jobs(), &(&1.args == %{"member_id" => member.id}))
+    end
+  end
+
+  describe "per-Member sign-in email limit" do
+    test "enqueues nothing once a Member had 3 sign-in emails in the last hour" do
+      member = member_fixture()
+
+      for _ <- 1..3 do
+        %{"member_id" => member.id}
+        |> SignInEmailWorker.new(unique: nil)
+        |> Oban.insert!()
+      end
+
+      other = member_fixture()
+
+      log =
+        capture_log(fn ->
+          assert Accounts.request_sign_in_link(member.email) == :ok
+          assert Accounts.sign_up(%{"email" => member.email, "display_name" => "Dup"}) == :ok
+          assert Accounts.request_sign_in_link(other.email) == :ok
+        end)
+
+      assert log =~ "Sign-in email limit reached"
+      assert length(sign_in_jobs()) == 4
+      assert Enum.count(sign_in_jobs(), &(&1.args == %{"member_id" => member.id})) == 3
     end
   end
 
@@ -450,6 +476,21 @@ defmodule ElixirMelbourne.AccountsTest do
       assert signed_in.confirmed_at
       assert Repo.get!(Member, member.id).confirmed_at
       refute Repo.get_by(MemberToken, member_id: member.id, context: "login")
+    end
+
+    test "signing in deletes every login token of the Member, and no one else's", %{
+      member: member
+    } do
+      token = Accounts.generate_magic_link_token(member)
+      other_token = Accounts.generate_magic_link_token(member)
+      stranger = member_fixture()
+      stranger_token = Accounts.generate_magic_link_token(stranger)
+
+      assert {:ok, _member} = Accounts.sign_in_with_magic_link(token)
+
+      assert Accounts.sign_in_with_magic_link(other_token) == :error
+      refute Repo.get_by(MemberToken, member_id: member.id, context: "login")
+      assert Accounts.get_member_by_magic_link_token(stranger_token)
     end
 
     test "keeps the original confirmation time for a confirmed Member" do
@@ -544,6 +585,13 @@ defmodule ElixirMelbourne.AccountsTest do
   end
 
   describe "list_members/0 and get_member!/1" do
+    test "lists confirmed Members only" do
+      member_fixture(%{display_name: "Confirmed"})
+      member_fixture(%{display_name: "Unconfirmed", confirmed_at: nil})
+
+      assert Enum.map(Accounts.list_members(), & &1.display_name) == ["Confirmed"]
+    end
+
     test "lists Members by display name ignoring case" do
       member_fixture(%{display_name: "bob"})
       member_fixture(%{display_name: "Carol"})

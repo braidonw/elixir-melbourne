@@ -52,6 +52,14 @@ defmodule ElixirMelbourne.Accounts.Member do
     |> unique_constraint(:github_id)
   end
 
+  @email_max_length 160
+
+  @doc """
+  The longest email address a Member can have.
+  """
+  @spec email_max_length() :: pos_integer()
+  def email_max_length, do: @email_max_length
+
   @doc """
   A changeset for a new unconfirmed Member from the sign-up form.
   """
@@ -60,9 +68,10 @@ defmodule ElixirMelbourne.Accounts.Member do
     |> cast(attrs, [:email, :display_name])
     |> update_change(:email, &String.trim/1)
     |> validate_required([:email, :display_name])
-    |> validate_length(:email, max: 160)
+    |> validate_length(:email, max: @email_max_length)
     |> validate_length(:display_name, max: 80)
     |> validate_format(:email, ~r/^[^@\s]+@[^@\s]+$/, message: "must be an email address")
+    |> unique_constraint(:email)
   end
 
   @profile_fields [

@@ -40,7 +40,7 @@ defmodule ElixirMelbourne.Accounts.SignInEmailWorker do
 
     #{url(~p"/sign-in/#{token}")}
 
-    The link works once and expires in 15 minutes. If you did not ask for it, ignore this email.
+    The link works once and expires in #{Accounts.magic_link_validity_in_minutes()} minutes. If you did not ask for it, ignore this email.
     """)
   end
 end
