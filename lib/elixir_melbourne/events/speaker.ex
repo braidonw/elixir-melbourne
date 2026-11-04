@@ -59,12 +59,20 @@ defmodule ElixirMelbourne.Events.Speaker do
         changeset
         |> put_change(:name, nil)
         |> put_change(:link_url, nil)
-        |> validate_required(:member_id, message: "choose a Member")
+        |> require_member()
 
       :guest ->
         changeset
         |> put_change(:member_id, nil)
         |> validate_required(:name)
+    end
+  end
+
+  defp require_member(changeset) do
+    if is_nil(get_field(changeset, :member_id)) do
+      add_error(changeset, :member_id, "choose a Member", validation: :required)
+    else
+      changeset
     end
   end
 

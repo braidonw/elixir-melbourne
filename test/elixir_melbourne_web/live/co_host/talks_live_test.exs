@@ -303,6 +303,18 @@ defmodule ElixirMelbourneWeb.CoHost.TalksLiveTest do
       refute has_element?(form_view, "#speaker-0 input[name$='[name]']")
     end
 
+    test "clearing a linked Speaker on the edit form shows the search again", ctx do
+      %{conn: conn, event: event} = ctx
+      ada = member_fixture(%{display_name: "Ada Lovelace"})
+      talk = talk_fixture(event, %{speakers: [%Speaker{member_id: ada.id}]})
+      {:ok, form_view, _html} = live(conn, ~p"/co-host/talks/#{talk.id}/edit")
+
+      choose(form_view, 0, "")
+
+      assert has_element?(form_view, "#speaker-search-0")
+      refute has_element?(form_view, "#speaker-chosen-0")
+    end
+
     test "a search result applies to the right row after removing a row", ctx do
       %{conn: conn, event: event} = ctx
       ada = member_fixture(%{display_name: "Ada Lovelace"})
