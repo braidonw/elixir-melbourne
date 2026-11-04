@@ -37,7 +37,7 @@ defmodule ElixirMelbourneWeb.JoinLive do
           {Phoenix.HTML.raw(@qr_svg)}
         </div>
         <p id="join-url" class="font-mono text-lg break-all sm:text-2xl">{@home_url}</p>
-        <p class="text-lg">Sign in with GitHub and RSVP to the Next Event.</p>
+        <p class="text-lg">Sign in and RSVP to the Next Event.</p>
       </section>
     </Layouts.app>
     """

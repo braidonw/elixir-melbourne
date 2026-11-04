@@ -96,7 +96,7 @@ defmodule ElixirMelbourne.Proposals.EmailWorker do
 
   defp base_email(recipient) do
     Swoosh.Email.new()
-    |> to({recipient.display_name, recipient.email})
+    |> to(recipient.email)
     |> from(Mailer.from())
   end
 

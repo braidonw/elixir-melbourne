@@ -30,8 +30,17 @@ defmodule ElixirMelbourneWeb.Router do
       live "/code-of-conduct", CodeOfConductLive
       live "/join", JoinLive
       live "/calendar", CalendarLive
-      live "/sign-in", SignInLive
+      live "/sign-in/link", MagicLinkLive
       live "/sign-up/github", GitHubSignUpLive
+    end
+
+    live_session :guest,
+      on_mount: [
+        {ElixirMelbourneWeb.MemberAuth, :mount_current_scope},
+        {ElixirMelbourneWeb.MemberAuth, :redirect_if_authenticated}
+      ] do
+      live "/sign-in", SignInLive
+      live "/sign-up", SignUpLive
     end
 
     live_session :co_host,
@@ -57,6 +66,7 @@ defmodule ElixirMelbourneWeb.Router do
     get "/auth/github", GitHubAuthController, :request
     get "/auth/github/callback", GitHubAuthController, :callback
     post "/sign-up/github", GitHubAuthController, :create
+    post "/sign-in", MemberSessionController, :create
     delete "/sign-out", MemberSessionController, :delete
 
     get "/members", PlaceholderController, :show

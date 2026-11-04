@@ -28,7 +28,7 @@ defmodule ElixirMelbourne.Proposals.EmailWorkerTest do
     assert {:ok, _} = perform_job(EmailWorker, args("submitted", proposal, ctx.co_host))
 
     assert_email_sent(fn email ->
-      assert email.to == [{ctx.co_host.display_name, ctx.co_host.email}]
+      assert email.to == [{"", ctx.co_host.email}]
       assert email.from == {"Elixir Melbourne", "hello@elixir.melbourne"}
       assert email.subject == "New talk proposal: Why GenServers"
       assert email.text_body =~ "Ada Lovelace"
@@ -56,7 +56,7 @@ defmodule ElixirMelbourne.Proposals.EmailWorkerTest do
 
     assert_email_sent(fn email ->
       refute email.text_body =~ "distinct-secret-notes"
-      assert email.to == [{"Ada Lovelace", ctx.author.email}]
+      assert email.to == [{"", ctx.author.email}]
       assert email.subject == "Your talk proposal was accepted"
       assert email.text_body =~ proposal.title
       assert email.text_body =~ "/proposals"

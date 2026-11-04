@@ -22,6 +22,8 @@ config :elixir_melbourne, :scopes,
 
 config :elixir, :time_zone_database, Tz.TimeZoneDatabase
 
+config :phoenix, :filter_parameters, ["password", "token"]
+
 config :elixir_melbourne, :github_client, ElixirMelbourne.GitHub.Client
 
 config :elixir_melbourne,
