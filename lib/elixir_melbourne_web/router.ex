@@ -78,6 +78,7 @@ defmodule ElixirMelbourneWeb.Router do
     live_session :member, on_mount: [{ElixirMelbourneWeb.MemberAuth, :require_authenticated}] do
       live "/profile", ProfileLive
       live "/members", MemberDirectoryLive
+      live "/talks/:id/edit", TalkLive.Edit
       live "/propose", ProposalLive.Form, :new
       live "/proposals", ProposalLive.Index
       live "/proposals/:id/edit", ProposalLive.Form, :edit

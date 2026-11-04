@@ -241,6 +241,21 @@ defmodule ElixirMelbourneWeb.EventsLiveTest do
       refute has_element?(view, "#talk-card-#{coming.id}")
     end
 
+    test "Recent Talks shows a thumbnail only for a Talk with a video", %{conn: conn} do
+      ended = past(%{})
+      with_video = talk_fixture(ended, %{video_url: "https://youtu.be/dQw4w9WgXcQ"})
+      without = talk_fixture(ended)
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(
+               view,
+               ~s(#talk-card-thumbnail-#{with_video.id}[src="https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg"][loading="lazy"][referrerpolicy="no-referrer"])
+             )
+
+      refute has_element?(view, "#talk-card-thumbnail-#{without.id}")
+    end
+
     test "Recent Talks is hidden when there are none", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/")
 
