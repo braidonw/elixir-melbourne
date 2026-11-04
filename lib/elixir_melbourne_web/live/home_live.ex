@@ -175,7 +175,7 @@ defmodule ElixirMelbourneWeb.HomeLive do
             </ol>
             <.link
               id="next-event-link"
-              navigate={~p"/events/#{@next_event.id}"}
+              navigate={~p"/events/#{@next_event.slug}"}
               class="btn btn-primary"
             >
               Event details and venue access
@@ -186,7 +186,7 @@ defmodule ElixirMelbourneWeb.HomeLive do
             signed_in?={@current_scope != nil}
             state={@rsvp_state}
             totals={@rsvp_totals}
-            event_id={@next_event.id}
+            slug={@next_event.slug}
             preview={@attendee_preview}
             class="min-w-0 flex-[1_1_18rem] self-start"
           />

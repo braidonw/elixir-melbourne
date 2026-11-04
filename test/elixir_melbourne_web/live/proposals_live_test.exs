@@ -69,7 +69,7 @@ defmodule ElixirMelbourneWeb.ProposalsLiveTest do
     test "a Member follows the Event page prompt and submits", %{conn: conn} do
       event = event_fixture(%{state: :published})
 
-      {:ok, event_view, _html} = live(conn, ~p"/events/#{event.id}")
+      {:ok, event_view, _html} = live(conn, ~p"/events/#{event.slug}")
 
       assert {:error, {:redirect, %{to: "/propose"}}} =
                event_view |> element("#propose-prompt a") |> render_click()
@@ -89,7 +89,7 @@ defmodule ElixirMelbourneWeb.ProposalsLiveTest do
   test "the Event page prompt shows to a visitor", %{conn: conn} do
     event = event_fixture(%{state: :published})
 
-    {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+    {:ok, view, _html} = live(conn, ~p"/events/#{event.slug}")
 
     assert has_element?(view, ~s(#propose-prompt a[href="/propose"]))
   end

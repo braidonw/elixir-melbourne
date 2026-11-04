@@ -4,26 +4,35 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
   import ElixirMelbourneWeb.EventComponents
 
   alias ElixirMelbourne.Accounts.Member
+  alias ElixirMelbourne.Accounts.Scope
   alias ElixirMelbourne.Events
   alias ElixirMelbourneWeb.EventTime
 
   @impl true
-  def mount(%{"id" => id}, _session, socket) do
+  def mount(%{"slug" => slug}, _session, socket) do
     scope = socket.assigns.current_scope
-    event = Events.get_event!(scope, id)
+
+    if slug =~ ~r/\A\d{1,18}\z/ do
+      event = Events.get_event!(scope, slug)
+      {:ok, redirect(socket, to: ~p"/events/#{event.slug}")}
+    else
+      {:ok, assign_event(socket, scope, Events.get_event_by_slug!(scope, slug))}
+    end
+  end
+
+  defp assign_event(socket, scope, event) do
     talks = Events.list_talks_for_event(event)
 
-    {:ok,
-     socket
-     |> assign(:page_title, event.title)
-     |> assign(:event, event)
-     |> assign(:rsvps_open?, Events.rsvps_open?(event, DateTime.utc_now()))
-     |> assign(:rsvp_state, Events.get_rsvp_state(scope, event))
-     |> assign(:rsvp_totals, Events.rsvp_totals(event))
-     |> assign_attendees(scope, event)
-     |> assign(:talks_empty?, talks == [])
-     |> stream(:talks, talks, dom_id: &"talk-#{&1.id}")
-     |> schedule_rsvp_check()}
+    socket
+    |> assign(:page_title, event.title)
+    |> assign(:event, event)
+    |> assign(:rsvps_open?, Events.rsvps_open?(event, DateTime.utc_now()))
+    |> assign(:rsvp_state, Events.get_rsvp_state(scope, event))
+    |> assign(:rsvp_totals, Events.rsvp_totals(event))
+    |> assign_attendees(scope, event)
+    |> assign(:talks_empty?, talks == [])
+    |> stream(:talks, talks, dom_id: &"talk-#{&1.id}")
+    |> schedule_rsvp_check()
   end
 
   defp assign_attendees(socket, nil, _event), do: assign(socket, :attendees, nil)
@@ -123,6 +132,14 @@ defmodule ElixirMelbourneWeb.EventLive.Show do
               class="inline-flex min-h-11 items-center font-semibold"
             >
               All Events
+            </.link>
+            <.link
+              :if={Scope.co_host?(@current_scope)}
+              id="manage-event"
+              navigate={~p"/co-host/events/#{@event.id}"}
+              class="btn btn-outline btn-sm"
+            >
+              Manage Event
             </.link>
             <span :if={@event.state == :draft} id="event-draft-badge" class="badge badge-neutral">
               Draft

@@ -134,7 +134,7 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Show do
           </button>
           <.link
             id="view-public-page"
-            navigate={~p"/events/#{@event.id}"}
+            navigate={~p"/events/#{@event.slug}"}
             class="btn btn-outline"
           >
             View public page

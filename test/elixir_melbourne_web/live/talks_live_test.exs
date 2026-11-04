@@ -121,7 +121,7 @@ defmodule ElixirMelbourneWeb.TalksLiveTest do
 
       assert has_element?(
                view,
-               ~s(#talk-event-link[href="/events/#{event.id}"]),
+               ~s(#talk-event-link[href="/events/#{event.slug}"]),
                "November meetup"
              )
 
@@ -320,7 +320,7 @@ defmodule ElixirMelbourneWeb.TalksLiveTest do
 
       {:ok, view, _html} = live(log_in_member(conn, co_host), ~p"/talks/#{talk.id}")
 
-      assert has_element?(view, ~s(#talk-event-link[href="/events/#{event.id}"]))
+      assert has_element?(view, ~s(#talk-event-link[href="/events/#{event.slug}"]))
       assert has_element?(view, "#other-talk-link-#{sibling.id}")
       refute has_element?(view, "#talk-event-unpublished")
     end

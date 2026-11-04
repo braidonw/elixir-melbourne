@@ -18,7 +18,7 @@ defmodule ElixirMelbourneWeb.AttendeesLiveTest do
   describe "Event page" do
     test "shows no Attendee List to a visitor", %{conn: conn, event: event} do
       attendee(event, :going)
-      {:ok, view, _html} = live(conn, ~p"/events/#{event.id}")
+      {:ok, view, _html} = live(conn, ~p"/events/#{event.slug}")
 
       refute has_element?(view, "#attendee-list")
       assert has_element?(view, "#rsvp-totals", "1 going, 0 maybe")
@@ -30,7 +30,7 @@ defmodule ElixirMelbourneWeb.AttendeesLiveTest do
     } do
       going = attendee(event, :going, %{role: "Engineer", looking_for_work: true})
       maybe = attendee(event, :maybe)
-      {:ok, view, _html} = live(log_in_member(conn, member_fixture()), ~p"/events/#{event.id}")
+      {:ok, view, _html} = live(log_in_member(conn, member_fixture()), ~p"/events/#{event.slug}")
 
       assert has_element?(view, "#attendees-going #attendee-#{going.id}", going.display_name)
       assert has_element?(view, "#attendee-#{going.id}", "Engineer")
@@ -41,7 +41,7 @@ defmodule ElixirMelbourneWeb.AttendeesLiveTest do
 
     test "names no hidden Member but still counts them", %{conn: conn, event: event} do
       hidden = attendee(event, :going, %{visible: false})
-      {:ok, view, _html} = live(log_in_member(conn, member_fixture()), ~p"/events/#{event.id}")
+      {:ok, view, _html} = live(log_in_member(conn, member_fixture()), ~p"/events/#{event.slug}")
 
       refute has_element?(view, "#attendee-#{hidden.id}")
       assert has_element?(view, "#attendees-going", "No one to show yet.")
@@ -51,7 +51,7 @@ defmodule ElixirMelbourneWeb.AttendeesLiveTest do
     test "shows the list on a Cancelled Event", %{conn: conn} do
       event = event_fixture(%{state: :cancelled})
       going = attendee(event, :going)
-      {:ok, view, _html} = live(log_in_member(conn, member_fixture()), ~p"/events/#{event.id}")
+      {:ok, view, _html} = live(log_in_member(conn, member_fixture()), ~p"/events/#{event.slug}")
 
       assert has_element?(view, "#event-cancelled")
       assert has_element?(view, "#attendees-going #attendee-#{going.id}")
@@ -59,7 +59,7 @@ defmodule ElixirMelbourneWeb.AttendeesLiveTest do
 
     test "adds a Visible Member who RSVPs", %{conn: conn, event: event} do
       member = member_fixture(%{visible: true})
-      {:ok, view, _html} = live(log_in_member(conn, member), ~p"/events/#{event.id}")
+      {:ok, view, _html} = live(log_in_member(conn, member), ~p"/events/#{event.slug}")
 
       refute has_element?(view, "#attendee-#{member.id}")
       view |> element("#rsvp-going") |> render_click()
@@ -77,7 +77,11 @@ defmodule ElixirMelbourneWeb.AttendeesLiveTest do
       assert has_element?(view, "#attendee-preview #preview-attendee-#{going.id}")
       refute has_element?(view, "#preview-attendee-#{maybe.id}")
       refute has_element?(view, "#preview-attendee-#{hidden.id}")
-      assert has_element?(view, ~s(#attendee-preview a[href="/events/#{event.id}#attendee-list"]))
+
+      assert has_element?(
+               view,
+               ~s(#attendee-preview a[href="/events/#{event.slug}#attendee-list"])
+             )
     end
 
     test "says no one yet without Visible Going Members", %{conn: conn, event: event} do

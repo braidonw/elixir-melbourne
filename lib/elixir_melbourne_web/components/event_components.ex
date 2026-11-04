@@ -18,7 +18,7 @@ defmodule ElixirMelbourneWeb.EventComponents do
     ~H"""
     <.link
       id={"event-card-#{@event.id}"}
-      navigate={~p"/events/#{@event.id}"}
+      navigate={~p"/events/#{@event.slug}"}
       class="card card-border border-base-300 bg-white text-base-content transition-shadow hover:text-base-content hover:shadow-md"
     >
       <div class="card-body flex-row items-center gap-4 p-5">
@@ -149,7 +149,7 @@ defmodule ElixirMelbourneWeb.EventComponents do
   attr :signed_in?, :boolean, required: true
   attr :state, :atom, values: [nil, :going, :maybe, :not_going], required: true
   attr :totals, :map, required: true
-  attr :event_id, :integer, default: nil
+  attr :slug, :string, default: nil
   attr :preview, :list, default: nil, doc: "Going Visible Members, or nil to show no preview"
   attr :class, :any, default: nil
 
@@ -215,7 +215,7 @@ defmodule ElixirMelbourneWeb.EventComponents do
             </li>
           </ul>
           <.link
-            navigate={~p"/events/#{@event_id}" <> "#attendee-list"}
+            navigate={~p"/events/#{@slug}" <> "#attendee-list"}
             class="inline-flex min-h-11 items-center font-semibold text-primary-content underline"
           >
             See who is coming
