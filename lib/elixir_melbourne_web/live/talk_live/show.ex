@@ -4,6 +4,7 @@ defmodule ElixirMelbourneWeb.TalkLive.Show do
   import ElixirMelbourneWeb.EventComponents
 
   alias ElixirMelbourne.Events
+  alias ElixirMelbourne.Events.Talk
   alias ElixirMelbourneWeb.EventTime
 
   @impl true
@@ -15,6 +16,10 @@ defmodule ElixirMelbourneWeb.TalkLive.Show do
      socket
      |> assign(:page_title, talk.title)
      |> assign(:talk, talk)
+     |> assign(:video_id, Talk.youtube_id(talk.video_url))
+     |> assign(:slides_url, Talk.slides_link(talk.slides_url))
+     |> assign(:media_pending?, Events.media_pending?(talk, DateTime.utc_now()))
+     |> assign(:can_edit?, Events.can_edit_talk?(socket.assigns.current_scope, talk))
      |> assign(:other_talks?, other_talks != [])
      |> stream(:other_talks, other_talks, dom_id: &"other-talk-#{&1.id}")}
   end
@@ -43,10 +48,50 @@ defmodule ElixirMelbourneWeb.TalkLive.Show do
             class="text-xl text-muted"
           />
         </div>
+        <section
+          :if={@video_id || @slides_url || @media_pending?}
+          id="talk-media"
+          aria-label="Video and slides"
+          class="flex flex-col gap-3"
+        >
+          <iframe
+            :if={@video_id}
+            id="talk-video"
+            src={"https://www.youtube-nocookie.com/embed/#{@video_id}"}
+            title={"Video of #{@talk.title}"}
+            class="aspect-video w-full rounded-box"
+            allow="encrypted-media; picture-in-picture; web-share"
+            referrerpolicy="strict-origin-when-cross-origin"
+            allowfullscreen
+          ></iframe>
+          <p :if={!@video_id && @media_pending?} id="talk-video-pending" class="text-muted">
+            Video: Coming soon
+          </p>
+          <a
+            :if={@slides_url}
+            id="talk-slides"
+            href={@slides_url}
+            rel="noopener noreferrer"
+            class="inline-flex min-h-11 items-center font-semibold"
+          >
+            <.icon name="hero-presentation-chart-bar" class="me-2 size-5" /> Slides
+          </a>
+          <p :if={!@slides_url && @media_pending?} id="talk-slides-pending" class="text-muted">
+            Slides: Coming soon
+          </p>
+        </section>
         <section aria-labelledby="talk-abstract-heading" class="flex flex-col gap-2">
           <h2 id="talk-abstract-heading" class="text-xl">About this Talk</h2>
           <p id="talk-abstract" class="max-w-prose text-lg whitespace-pre-line">{@talk.abstract}</p>
         </section>
+        <.link
+          :if={@can_edit?}
+          id="edit-talk"
+          navigate={~p"/talks/#{@talk.id}/edit"}
+          class="btn btn-outline self-start"
+        >
+          <.icon name="hero-pencil-square" /> Edit talk
+        </.link>
         <section
           :if={@other_talks?}
           id="other-talks"

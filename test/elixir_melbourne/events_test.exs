@@ -14,6 +14,7 @@ defmodule ElixirMelbourne.EventsTest do
   alias ElixirMelbourne.Events.Speaker
   alias ElixirMelbourne.Events.Talk
   alias ElixirMelbourne.Events.Venue
+  alias ElixirMelbourne.Repo
 
   setup do
     co_host = Scope.for_member(member_fixture(%{co_host: true}))
@@ -1072,6 +1073,235 @@ defmodule ElixirMelbourne.EventsTest do
       assert %Talk{id: id} = Events.get_talk!(nil, published_talk.id)
       assert id == published_talk.id
       assert %Talk{event: %Event{venue: %Venue{}}} = Events.get_talk!(member, published_talk.id)
+    end
+  end
+
+  describe "talk media and details" do
+    @video_id "dQw4w9WgXcQ"
+
+    setup do
+      event = event_fixture(%{state: :published})
+      linked = member_fixture(%{display_name: "Ada Lovelace"})
+      talk = talk_fixture(event, %{speakers: [%Speaker{member_id: linked.id}]})
+      %{event: event, talk: talk, linked: Scope.for_member(linked)}
+    end
+
+    for {label, url} <- [
+          {"a watch link", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"},
+          {"a watch link with the id after other params",
+           "https://www.youtube.com/watch?feature=shared&v=dQw4w9WgXcQ&t=42s"},
+          {"a mobile link", "https://m.youtube.com/watch?v=dQw4w9WgXcQ"},
+          {"a short link with a tracking param", "https://youtu.be/dQw4w9WgXcQ?si=x"},
+          {"an embed link", "https://www.youtube.com/embed/dQw4w9WgXcQ"},
+          {"a live link", "https://www.youtube.com/live/dQw4w9WgXcQ"},
+          {"a nocookie embed link", "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"},
+          {"a link with surrounding whitespace", "  https://youtu.be/dQw4w9WgXcQ  "}
+        ] do
+      test "accepts #{label}", %{talk: talk, linked: linked} do
+        assert {:ok, saved} =
+                 Events.update_talk_details(linked, talk, %{"video_url" => unquote(url)})
+
+        assert Talk.youtube_id(saved.video_url) == @video_id
+        assert saved.video_url == String.trim(unquote(url))
+      end
+    end
+
+    for {label, url} <- [
+          {"a Vimeo link", "https://vimeo.com/123456789"},
+          {"an http YouTube link", "http://www.youtube.com/watch?v=dQw4w9WgXcQ"},
+          {"a look-alike host", "https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ"},
+          {"a look-alike userinfo", "https://youtube.com@evil.example/watch?v=dQw4w9WgXcQ"},
+          {"a YouTube link without an id", "https://www.youtube.com/watch"},
+          {"a YouTube link with a short id", "https://www.youtube.com/watch?v=abc"},
+          {"a shorts link", "https://www.youtube.com/shorts/dQw4w9WgXcQ"},
+          {"a bare path on youtube.com", "https://www.youtube.com/dQw4w9WgXcQ"},
+          {"text that is not a link", "my video"}
+        ] do
+      test "refuses #{label}", %{talk: talk, linked: linked} do
+        assert {:error, changeset} =
+                 Events.update_talk_details(linked, talk, %{"video_url" => unquote(url)})
+
+        assert %{video_url: ["must be a YouTube link"]} = errors_on(changeset)
+      end
+    end
+
+    test "youtube_id/1 reads the id from the query however the link is shaped" do
+      assert Talk.youtube_id("https://www.youtube.com/watch?v=dQw4w9WgXcQ&v=aaaaaaaaaaa") ==
+               "aaaaaaaaaaa"
+
+      assert Talk.youtube_id("https://www.youtube.com/watch?v=%zz") == nil
+      assert Talk.youtube_id("https://www.youtube.com/watch?") == nil
+
+      assert Talk.youtube_id("https://www.youtube.com/watch?v=%FF%FE%FD%FC%FB%FA%F9%F8%F7%F6%F5") ==
+               nil
+
+      assert Talk.youtube_id(<<255, 254>>) == nil
+      assert Talk.youtube_id(nil) == nil
+    end
+
+    test "slides_link/1 accepts https with any scheme case and refuses the rest" do
+      assert Talk.slides_link("https://example.com/s") == "https://example.com/s"
+      assert Talk.slides_link("HTTPS://example.com/s") == "HTTPS://example.com/s"
+      assert Talk.slides_link("http://example.com/s") == nil
+      assert Talk.slides_link("javascript:alert(1)") == nil
+      assert Talk.slides_link("https://") == nil
+      assert Talk.slides_link(<<255, 254>>) == nil
+      assert Talk.slides_link(nil) == nil
+    end
+
+    test "invalid UTF-8 in either link is a changeset error, not a crash", ctx do
+      %{talk: talk, linked: linked} = ctx
+      bad = <<255, 254>>
+
+      assert {:error, changeset} =
+               Events.update_talk_details(linked, talk, %{"video_url" => bad, "slides_url" => bad})
+
+      assert %{video_url: ["must be a YouTube link"], slides_url: ["must be an https link"]} =
+               errors_on(changeset)
+    end
+
+    test "accepts a slides link with an uppercase scheme", %{talk: talk, linked: linked} do
+      assert {:ok, saved} =
+               Events.update_talk_details(linked, talk, %{"slides_url" => "HTTPS://example.com/x"})
+
+      assert saved.slides_url == "HTTPS://example.com/x"
+    end
+
+    test "refuses a slides link that is not https", %{talk: talk, linked: linked} do
+      assert {:error, changeset} =
+               Events.update_talk_details(linked, talk, %{"slides_url" => "http://example.com/s"})
+
+      assert %{slides_url: ["must be an https link"]} = errors_on(changeset)
+    end
+
+    test "a linked Speaker updates the title, abstract, video and slides", ctx do
+      %{talk: talk, linked: linked} = ctx
+
+      attrs = %{
+        "title" => "Renamed",
+        "abstract" => "New abstract.",
+        "video_url" => "https://youtu.be/dQw4w9WgXcQ",
+        "slides_url" => "https://example.com/slides"
+      }
+
+      assert {:ok, saved} = Events.update_talk_details(linked, talk, attrs)
+      assert saved.title == "Renamed"
+
+      stored = Events.get_talk!(linked, talk.id)
+      assert stored.abstract == "New abstract."
+      assert stored.video_url == "https://youtu.be/dQw4w9WgXcQ"
+      assert stored.slides_url == "https://example.com/slides"
+    end
+
+    test "a Co-host updates a Talk they do not speak on", %{co_host: co_host, talk: talk} do
+      assert {:ok, saved} =
+               Events.update_talk_details(co_host, talk, %{"title" => "By a Co-host"})
+
+      assert saved.title == "By a Co-host"
+    end
+
+    test "clearing the video and slides stores nothing", %{talk: talk, linked: linked} do
+      {:ok, _} =
+        Events.update_talk_details(linked, talk, %{
+          "video_url" => "https://youtu.be/dQw4w9WgXcQ",
+          "slides_url" => "https://example.com/slides"
+        })
+
+      assert {:ok, saved} =
+               Events.update_talk_details(linked, talk, %{"video_url" => "", "slides_url" => ""})
+
+      assert saved.video_url == nil
+      assert saved.slides_url == nil
+    end
+
+    test "title and abstract are required", %{talk: talk, linked: linked} do
+      assert {:error, changeset} =
+               Events.update_talk_details(linked, talk, %{"title" => "", "abstract" => ""})
+
+      assert %{title: ["can't be blank"], abstract: ["can't be blank"]} = errors_on(changeset)
+    end
+
+    test "event_id, length and speakers in the attrs change nothing", ctx do
+      %{talk: talk, linked: linked, event: event} = ctx
+      other = event_fixture()
+
+      attrs = %{
+        "title" => "Renamed",
+        "event_id" => other.id,
+        "length" => "lightning",
+        "speakers" => %{"0" => %{"name" => "Intruder"}}
+      }
+
+      assert {:ok, _saved} = Events.update_talk_details(linked, talk, attrs)
+
+      stored = Events.get_talk!(linked, talk.id)
+      assert stored.title == "Renamed"
+      assert stored.event_id == event.id
+      assert stored.length == :full
+      assert Enum.map(stored.speakers, & &1.id) == Enum.map(talk.speakers, & &1.id)
+    end
+
+    test "a Member who is not a Speaker is refused", %{talk: talk, member: member} do
+      assert {:error, :not_allowed} = Events.update_talk_details(member, talk, %{"title" => "X"})
+      assert Events.get_talk!(member, talk.id).title == talk.title
+    end
+
+    test "a guest Speaker's Talk is refused to a Member", %{event: event, member: member} do
+      guest_talk = talk_fixture(event)
+
+      assert {:error, :not_allowed} =
+               Events.update_talk_details(member, guest_talk, %{"title" => "X"})
+    end
+
+    test "a revoked Co-host is refused even with a stale scope", ctx do
+      %{co_host: co_host, talk: talk} = ctx
+      Repo.update!(Ecto.Changeset.change(co_host.member, co_host: false))
+
+      assert {:error, :not_allowed} = Events.update_talk_details(co_host, talk, %{"title" => "X"})
+    end
+
+    test "a Speaker removed after the Talk was loaded is refused", ctx do
+      %{talk: talk, linked: linked} = ctx
+      Repo.delete_all(Speaker)
+
+      assert {:error, :not_allowed} = Events.update_talk_details(linked, talk, %{"title" => "X"})
+    end
+
+    test "a deleted Talk raises cleanly", %{talk: talk, linked: linked} do
+      Repo.delete!(talk)
+
+      assert_raise Ecto.NoResultsError, fn ->
+        Events.update_talk_details(linked, talk, %{"title" => "X"})
+      end
+    end
+
+    test "can_edit_talk?/2 allows a Co-host and a linked Speaker only", ctx do
+      %{co_host: co_host, member: member, linked: linked, talk: talk} = ctx
+      talk = Events.get_talk!(co_host, talk.id)
+
+      assert Events.can_edit_talk?(co_host, talk)
+      assert Events.can_edit_talk?(linked, talk)
+      refute Events.can_edit_talk?(member, talk)
+      refute Events.can_edit_talk?(nil, talk)
+    end
+
+    test "media_pending?/2 holds until four weeks after the Event ends", %{event: event} do
+      ends_at = ~U[2026-11-18 10:00:00Z]
+      deadline = DateTime.add(ends_at, 28, :day)
+      event = Repo.update!(Ecto.Changeset.change(event, ends_at: ends_at))
+      talk = %Talk{event: event}
+
+      assert Events.media_pending?(talk, DateTime.add(ends_at, -1, :hour))
+      assert Events.media_pending?(talk, DateTime.add(deadline, -1, :second))
+      refute Events.media_pending?(talk, deadline)
+      refute Events.media_pending?(talk, DateTime.add(deadline, 1, :second))
+    end
+
+    test "media_pending?/2 is false for a Cancelled or Draft Event", %{event: event} do
+      now = DateTime.add(event.ends_at, -1, :hour)
+
+      refute Events.media_pending?(%Talk{event: %{event | state: :cancelled}}, now)
+      refute Events.media_pending?(%Talk{event: %{event | state: :draft}}, now)
     end
   end
 

@@ -6,6 +6,7 @@ defmodule ElixirMelbourneWeb.EventComponents do
   use ElixirMelbourneWeb, :html
 
   alias ElixirMelbourne.Events.Speaker
+  alias ElixirMelbourne.Events.Talk
   alias ElixirMelbourneWeb.EventTime
 
   @doc """
@@ -101,12 +102,26 @@ defmodule ElixirMelbourneWeb.EventComponents do
   attr :talk, :map, required: true
 
   def talk_card(assigns) do
+    assigns = assign(assigns, :video_id, Talk.youtube_id(assigns.talk.video_url))
+
     ~H"""
     <.link
       id={"talk-card-#{@talk.id}"}
       navigate={~p"/talks/#{@talk.id}"}
       class="card card-border border-base-300 bg-white text-base-content transition-shadow hover:text-base-content hover:shadow-md"
     >
+      <figure :if={@video_id} class="aspect-video">
+        <img
+          id={"talk-card-thumbnail-#{@talk.id}"}
+          src={"https://i.ytimg.com/vi/#{@video_id}/mqdefault.jpg"}
+          alt={"Video thumbnail for #{@talk.title}"}
+          width="320"
+          height="180"
+          loading="lazy"
+          referrerpolicy="no-referrer"
+          class="size-full object-cover"
+        />
+      </figure>
       <div class="card-body gap-2 p-5">
         <.length_badge id={"talk-card-length-#{@talk.id}"} talk={@talk} />
         <span class="card-title text-lg break-words">{@talk.title}</span>
