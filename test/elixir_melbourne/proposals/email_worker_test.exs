@@ -2,6 +2,7 @@ defmodule ElixirMelbourne.Proposals.EmailWorkerTest do
   use ElixirMelbourne.DataCase, async: false
 
   import ElixirMelbourne.AccountsFixtures
+  import ElixirMelbourne.EventsFixtures
   import ElixirMelbourne.ProposalsFixtures
   import Swoosh.TestAssertions
 
@@ -75,7 +76,7 @@ defmodule ElixirMelbourne.Proposals.EmailWorkerTest do
   end
 
   test "cancels a submitted email once the Proposal is no longer Submitted", ctx do
-    for state <- [:accepted, :declined, :withdrawn] do
+    for state <- [:accepted, :declined, :withdrawn, :scheduled] do
       proposal = proposal_fixture(ctx.author, %{state: state})
 
       assert {:cancel, :not_submitted} =
@@ -86,7 +87,7 @@ defmodule ElixirMelbourne.Proposals.EmailWorkerTest do
   end
 
   test "cancels an accepted email once the Proposal is no longer Accepted", ctx do
-    for state <- [:submitted, :declined, :withdrawn] do
+    for state <- [:submitted, :declined, :withdrawn, :scheduled] do
       proposal = proposal_fixture(ctx.author, %{state: state})
 
       assert {:cancel, :not_accepted} =
@@ -94,6 +95,84 @@ defmodule ElixirMelbourne.Proposals.EmailWorkerTest do
     end
 
     assert_no_email_sent()
+  end
+
+  describe "scheduled email" do
+    defp scheduled_args(proposal, member, talk_id \\ nil) do
+      "scheduled"
+      |> args(proposal, member)
+      |> Map.put("talk_id", talk_id || proposal.talk_id)
+    end
+
+    defp speaker_talk(event, member) do
+      talk_fixture(event, %{speakers: [%ElixirMelbourne.Events.Speaker{member_id: member.id}]})
+    end
+
+    test "goes to the author's bare address, names the Event and links the Talk", ctx do
+      event = event_fixture(%{title: "November meetup"})
+      talk = speaker_talk(event, ctx.author)
+
+      proposal =
+        proposal_fixture(ctx.author, %{
+          state: :scheduled,
+          talk_id: talk.id,
+          title: "Why\r\nGenServers"
+        })
+
+      assert {:ok, _} = perform_job(EmailWorker, scheduled_args(proposal, ctx.author))
+
+      assert_email_sent(fn email ->
+        assert email.to == [{"", ctx.author.email}]
+        assert email.from == {"Elixir Melbourne", "hello@elixir.melbourne"}
+        assert email.subject == "Your talk is scheduled: Why GenServers"
+        assert email.text_body =~ "November meetup"
+        assert email.text_body =~ "/talks/#{talk.id}\n"
+        assert email.text_body =~ "/talks/#{talk.id}/edit"
+        assert email.provider_options[:idempotency_key] =~ "oban-job-"
+      end)
+    end
+
+    test "cancels once the Proposal is no longer Scheduled", ctx do
+      for state <- [:submitted, :accepted, :declined, :withdrawn] do
+        proposal = proposal_fixture(ctx.author, %{state: state})
+
+        assert {:cancel, :not_scheduled} =
+                 perform_job(EmailWorker, scheduled_args(proposal, ctx.author, 1))
+      end
+
+      assert_no_email_sent()
+    end
+
+    test "cancels when the Talk was removed", ctx do
+      proposal = proposal_fixture(ctx.author, %{state: :scheduled})
+
+      assert {:cancel, :talk_removed} =
+               perform_job(EmailWorker, scheduled_args(proposal, ctx.author, 1))
+
+      assert_no_email_sent()
+    end
+
+    test "cancels when the Proposal now links a different Talk", ctx do
+      event = event_fixture()
+      first = speaker_talk(event, ctx.author)
+      second = speaker_talk(event, ctx.author)
+      proposal = proposal_fixture(ctx.author, %{state: :scheduled, talk_id: second.id})
+
+      assert {:cancel, :talk_changed} =
+               perform_job(EmailWorker, scheduled_args(proposal, ctx.author, first.id))
+
+      assert_no_email_sent()
+    end
+
+    test "cancels when the recipient is no longer a linked Speaker on the Talk", ctx do
+      talk = talk_fixture(event_fixture())
+      proposal = proposal_fixture(ctx.author, %{state: :scheduled, talk_id: talk.id})
+
+      assert {:cancel, :not_speaker} =
+               perform_job(EmailWorker, scheduled_args(proposal, ctx.author))
+
+      assert_no_email_sent()
+    end
   end
 
   test "crashes on an unknown email kind", ctx do

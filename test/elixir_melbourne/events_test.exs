@@ -868,6 +868,47 @@ defmodule ElixirMelbourne.EventsTest do
     end
   end
 
+  describe "talk visibility and scheduling" do
+    test "a Draft Event's Talk is returned to a linked Speaker and a Co-host only", ctx do
+      linked = member_fixture()
+      talk = talk_fixture(event_fixture(), %{speakers: [%Speaker{member_id: linked.id}]})
+
+      assert Events.get_talk!(Scope.for_member(linked), talk.id).id == talk.id
+      assert Events.get_talk!(ctx.co_host, talk.id).id == talk.id
+
+      assert_raise Ecto.NoResultsError, fn -> Events.get_talk!(ctx.member, talk.id) end
+      assert_raise Ecto.NoResultsError, fn -> Events.get_talk!(nil, talk.id) end
+    end
+
+    test "a Published Event's Talk is returned to everyone", ctx do
+      talk = talk_fixture(event_fixture(%{state: :published}))
+
+      assert Events.get_talk!(nil, talk.id).id == talk.id
+      assert Events.get_talk!(ctx.member, talk.id).id == talk.id
+    end
+
+    test "schedulable?/2 and list_schedulable_events/1 take Draft and Published Events not yet ended" do
+      now = DateTime.utc_now(:second)
+      later = event_fixture(%{starts_at: DateTime.add(now, 10, :day)})
+      sooner = event_fixture(%{state: :published, starts_at: DateTime.add(now, 2, :day)})
+      cancelled = event_fixture(%{state: :cancelled})
+      ended_at = DateTime.add(now, -1, :hour)
+
+      ended =
+        event_fixture(%{
+          state: :published,
+          starts_at: DateTime.add(ended_at, -2, :hour),
+          ends_at: ended_at
+        })
+
+      assert Enum.map(Events.list_schedulable_events(now), & &1.id) == [sooner.id, later.id]
+      assert Events.schedulable?(later, now)
+      assert Events.schedulable?(sooner, now)
+      refute Events.schedulable?(cancelled, now)
+      refute Events.schedulable?(ended, now)
+    end
+  end
+
   describe "talks" do
     setup do
       %{event: event_fixture(), speaker: member_fixture(%{display_name: "Ada Lovelace"})}

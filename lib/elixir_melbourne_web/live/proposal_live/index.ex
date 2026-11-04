@@ -58,8 +58,19 @@ defmodule ElixirMelbourneWeb.ProposalLive.Index do
               </div>
               <h2 class="card-title text-xl break-words">{proposal.title}</h2>
               <p class="whitespace-pre-line">{proposal.abstract}</p>
+              <.link
+                :if={proposal.state == :scheduled && proposal.talk_id}
+                id={"proposal-talk-#{proposal.id}"}
+                navigate={~p"/talks/#{proposal.talk_id}"}
+                class="inline-flex min-h-11 items-center font-semibold"
+              >
+                See your Talk
+              </.link>
               <div
-                :if={proposal.state in [:submitted, :accepted]}
+                :if={
+                  proposal.state in [:submitted, :accepted] ||
+                    (proposal.state == :scheduled && !proposal.talk_id)
+                }
                 class="card-actions"
               >
                 <.link

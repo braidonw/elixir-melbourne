@@ -30,7 +30,7 @@ defmodule ElixirMelbourneWeb.ProposalLive.Form do
         |> assign(:proposal, proposal)
         |> assign(:form, to_form(Proposals.change_proposal(proposal)))
 
-      %Proposal{state: state} when state in [:accepted, :declined, :withdrawn] ->
+      %Proposal{state: state} when state in [:accepted, :declined, :withdrawn, :scheduled] ->
         socket
         |> put_flash(:error, "Only Submitted Proposals can be edited.")
         |> push_navigate(to: ~p"/proposals")

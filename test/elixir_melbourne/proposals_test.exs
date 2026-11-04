@@ -2,9 +2,12 @@ defmodule ElixirMelbourne.ProposalsTest do
   use ElixirMelbourne.DataCase, async: false
 
   import ElixirMelbourne.AccountsFixtures
+  import ElixirMelbourne.EventsFixtures
   import ElixirMelbourne.ProposalsFixtures
 
   alias ElixirMelbourne.Accounts.Scope
+  alias ElixirMelbourne.Events
+  alias ElixirMelbourne.Events.Talk
   alias ElixirMelbourne.Proposals
   alias ElixirMelbourne.Proposals.EmailWorker
   alias ElixirMelbourne.Proposals.Proposal
@@ -111,7 +114,7 @@ defmodule ElixirMelbourne.ProposalsTest do
     end
 
     test "is refused in every other state", ctx do
-      for state <- [:accepted, :declined, :withdrawn] do
+      for state <- [:accepted, :declined, :withdrawn, :scheduled] do
         proposal = proposal_fixture(ctx.author, %{state: state})
 
         assert {:error, :invalid_transition} =
@@ -161,6 +164,22 @@ defmodule ElixirMelbourne.ProposalsTest do
       end
     end
 
+    test "withdraws a Scheduled Proposal whose Talk was removed, not one with its Talk", ctx do
+      removed = proposal_fixture(ctx.author, %{state: :scheduled})
+
+      linked =
+        proposal_fixture(ctx.author, %{
+          state: :scheduled,
+          talk_id: talk_fixture(event_fixture()).id
+        })
+
+      assert {:ok, %Proposal{state: :withdrawn}} =
+               Proposals.withdraw_proposal(ctx.author_scope, removed)
+
+      assert {:error, :invalid_transition} =
+               Proposals.withdraw_proposal(ctx.author_scope, linked)
+    end
+
     test "is refused while Declined or Withdrawn", ctx do
       for state <- [:declined, :withdrawn] do
         proposal = proposal_fixture(ctx.author, %{state: state})
@@ -205,7 +224,7 @@ defmodule ElixirMelbourne.ProposalsTest do
     end
 
     test "is refused from every state but Submitted and enqueues nothing", ctx do
-      for state <- [:accepted, :declined, :withdrawn] do
+      for state <- [:accepted, :declined, :withdrawn, :scheduled] do
         proposal = proposal_fixture(ctx.author, %{state: state})
 
         assert {:error, :invalid_transition} =
@@ -239,6 +258,24 @@ defmodule ElixirMelbourne.ProposalsTest do
       refute_enqueued(worker: EmailWorker)
     end
 
+    test "declines a Scheduled Proposal whose Talk was removed, not one with its Talk", ctx do
+      removed = proposal_fixture(ctx.author, %{state: :scheduled})
+
+      linked =
+        proposal_fixture(ctx.author, %{
+          state: :scheduled,
+          talk_id: talk_fixture(event_fixture()).id
+        })
+
+      assert {:ok, %Proposal{state: :declined}} =
+               Proposals.decline_proposal(ctx.co_host_scope, removed)
+
+      assert {:error, :invalid_transition} =
+               Proposals.decline_proposal(ctx.co_host_scope, linked)
+
+      refute_enqueued(worker: EmailWorker)
+    end
+
     test "is refused while Declined or Withdrawn", ctx do
       for state <- [:declined, :withdrawn] do
         proposal = proposal_fixture(ctx.author, %{state: state})
@@ -258,9 +295,135 @@ defmodule ElixirMelbourne.ProposalsTest do
     end
   end
 
+  describe "schedule_proposal/3" do
+    test "creates the Talk from an Accepted Proposal and emails the author once", ctx do
+      event = event_fixture()
+
+      proposal =
+        proposal_fixture(ctx.author, %{
+          state: :accepted,
+          title: "Why GenServers",
+          abstract: "A tour.",
+          length: :lightning
+        })
+
+      assert {:ok, scheduled} = Proposals.schedule_proposal(ctx.co_host_scope, proposal, event)
+
+      assert scheduled.state == :scheduled
+      assert [talk] = Events.list_talks_for_event(event)
+      assert scheduled.talk_id == talk.id
+      assert {talk.title, talk.abstract, talk.length} == {"Why GenServers", "A tour.", :lightning}
+      assert [%{member_id: member_id, name: nil}] = talk.speakers
+      assert member_id == ctx.author.id
+
+      assert [%{args: %{"email" => "scheduled", "member_id" => author_id, "talk_id" => job_talk}}] =
+               all_enqueued(worker: EmailWorker)
+
+      assert {author_id, job_talk} == {ctx.author.id, talk.id}
+    end
+
+    test "is refused in every other state and creates and enqueues nothing", ctx do
+      event = event_fixture()
+
+      for state <- [:submitted, :declined, :withdrawn] do
+        proposal = proposal_fixture(ctx.author, %{state: state})
+
+        assert {:error, :invalid_transition} =
+                 Proposals.schedule_proposal(ctx.co_host_scope, proposal, event)
+      end
+
+      assert Events.list_talks_for_event(event) == []
+      refute_enqueued(worker: EmailWorker)
+    end
+
+    test "is refused for a Scheduled Proposal that still has its Talk", ctx do
+      event = event_fixture()
+      talk = talk_fixture(event)
+      proposal = proposal_fixture(ctx.author, %{state: :scheduled, talk_id: talk.id})
+
+      assert {:error, :invalid_transition} =
+               Proposals.schedule_proposal(ctx.co_host_scope, proposal, event)
+
+      assert [only] = Events.list_talks_for_event(event)
+      assert only.id == talk.id
+      refute_enqueued(worker: EmailWorker)
+    end
+
+    test "is refused for a Cancelled Event and one that has ended", ctx do
+      ended_at = DateTime.add(DateTime.utc_now(:second), -1, :hour)
+
+      events = [
+        event_fixture(%{state: :cancelled}),
+        event_fixture(%{
+          state: :published,
+          starts_at: DateTime.add(ended_at, -2, :hour),
+          ends_at: ended_at
+        })
+      ]
+
+      proposal = proposal_fixture(ctx.author, %{state: :accepted})
+
+      for event <- events do
+        assert {:error, :event_not_open} =
+                 Proposals.schedule_proposal(ctx.co_host_scope, proposal, event)
+      end
+
+      assert Repo.reload!(proposal).state == :accepted
+      assert Repo.aggregate(Talk, :count) == 0
+      refute_enqueued(worker: EmailWorker)
+    end
+
+    test "is refused for a Member who is not a Co-host, the author included", ctx do
+      event = event_fixture()
+      proposal = proposal_fixture(ctx.author, %{state: :accepted})
+
+      for scope <- [ctx.other_scope, ctx.author_scope] do
+        assert {:error, :not_co_host} = Proposals.schedule_proposal(scope, proposal, event)
+      end
+    end
+
+    test "is refused for a Co-host's own Proposal", ctx do
+      own = proposal_fixture(ctx.co_host, %{state: :accepted})
+
+      assert {:error, :own_proposal} =
+               Proposals.schedule_proposal(ctx.co_host_scope, own, event_fixture())
+
+      assert Repo.aggregate(Talk, :count) == 0
+    end
+
+    test "the author can no longer edit or withdraw it", ctx do
+      proposal = proposal_fixture(ctx.author, %{state: :accepted})
+      {:ok, scheduled} = Proposals.schedule_proposal(ctx.co_host_scope, proposal, event_fixture())
+
+      assert {:error, :invalid_transition} =
+               Proposals.update_proposal(ctx.author_scope, scheduled, attrs())
+
+      assert {:error, :invalid_transition} =
+               Proposals.withdraw_proposal(ctx.author_scope, scheduled)
+    end
+
+    test "removing the Talk keeps the Proposal Scheduled and it can be scheduled again", ctx do
+      first = event_fixture()
+      second = event_fixture()
+      proposal = proposal_fixture(ctx.author, %{state: :accepted})
+      {:ok, scheduled} = Proposals.schedule_proposal(ctx.co_host_scope, proposal, first)
+      [talk] = Events.list_talks_for_event(first)
+
+      assert {:ok, _} = Events.delete_talk(ctx.co_host_scope, talk)
+
+      removed = Repo.reload!(scheduled)
+      assert {removed.state, removed.talk_id} == {:scheduled, nil}
+
+      assert {:ok, again} = Proposals.schedule_proposal(ctx.co_host_scope, removed, second)
+      assert [new_talk] = Events.list_talks_for_event(second)
+      assert again.talk_id == new_talk.id
+      assert length(all_enqueued(worker: EmailWorker)) == 2
+    end
+  end
+
   describe "update_notes/3" do
     test "a Co-host sets notes in every state", ctx do
-      for state <- [:submitted, :accepted, :declined, :withdrawn] do
+      for state <- [:submitted, :accepted, :declined, :withdrawn, :scheduled] do
         proposal = proposal_fixture(ctx.author, %{state: state})
 
         assert {:ok, updated} =

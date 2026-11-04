@@ -3,6 +3,7 @@ defmodule ElixirMelbourneWeb.CoHost.ProposalsLiveTest do
 
   import Phoenix.LiveViewTest
   import ElixirMelbourne.AccountsFixtures
+  import ElixirMelbourne.EventsFixtures
   import ElixirMelbourne.ProposalsFixtures
 
   alias ElixirMelbourne.Proposals.EmailWorker
@@ -157,6 +158,113 @@ defmodule ElixirMelbourneWeb.CoHost.ProposalsLiveTest do
 
       assert_redirect(view, ~p"/")
       assert Repo.reload!(proposal).state == :submitted
+    end
+
+    test "schedules an Accepted Proposal into an Event and links its Talk", ctx do
+      %{conn: conn, author: author} = ctx
+      later = event_fixture(%{title: "Later meetup"})
+
+      sooner =
+        event_fixture(%{
+          title: "Sooner meetup",
+          starts_at: DateTime.add(later.starts_at, -3, :day),
+          ends_at: DateTime.add(later.ends_at, -3, :day)
+        })
+
+      proposal = proposal_fixture(author, %{state: :accepted})
+      {:ok, view, _html} = live(conn, ~p"/co-host/proposals/#{proposal.id}")
+
+      assert has_element?(view, "#schedule_event_id option:nth-child(1)", "Sooner meetup")
+      assert has_element?(view, "#schedule_event_id option:nth-child(2)", "Later meetup")
+
+      view
+      |> form("#schedule-form", schedule: %{event_id: later.id})
+      |> render_submit()
+
+      assert has_element?(view, "#flash-info", "Scheduled into Later meetup.")
+      assert has_element?(view, "#proposal-state", "Scheduled")
+      refute has_element?(view, "#schedule-proposal")
+      assert [talk] = ElixirMelbourne.Events.list_talks_for_event(later)
+      assert has_element?(view, ~s(#proposal-talk-link[href="/talks/#{talk.id}"]))
+      assert ElixirMelbourne.Events.list_talks_for_event(sooner) == []
+      assert [%{args: %{"email" => "scheduled"}}] = all_enqueued(worker: EmailWorker)
+    end
+
+    test "says so when no open Event exists", %{conn: conn, author: author} do
+      event_fixture(%{state: :cancelled})
+      proposal = proposal_fixture(author, %{state: :accepted})
+      {:ok, view, _html} = live(conn, ~p"/co-host/proposals/#{proposal.id}")
+
+      assert has_element?(view, "#no-open-events", "No open Events to schedule into.")
+      refute has_element?(view, "#schedule-proposal")
+    end
+
+    test "offers no Schedule form for a Submitted Proposal", %{conn: conn, author: author} do
+      event_fixture()
+      proposal = proposal_fixture(author)
+      {:ok, view, _html} = live(conn, ~p"/co-host/proposals/#{proposal.id}")
+
+      refute has_element?(view, "#schedule-proposal")
+    end
+
+    test "offers the Schedule form again once the Talk was removed", ctx do
+      %{conn: conn, author: author} = ctx
+      event_fixture()
+      proposal = proposal_fixture(author, %{state: :scheduled})
+      {:ok, view, _html} = live(conn, ~p"/co-host/proposals/#{proposal.id}")
+
+      assert has_element?(view, "#proposal-state", "Scheduled")
+      assert has_element?(view, "#schedule-proposal")
+      refute has_element?(view, "#proposal-talk-link")
+    end
+
+    test "flashes when the Event ended before scheduling", %{conn: conn, author: author} do
+      event = event_fixture()
+      proposal = proposal_fixture(author, %{state: :accepted})
+      {:ok, view, _html} = live(conn, ~p"/co-host/proposals/#{proposal.id}")
+
+      Repo.update_all(ElixirMelbourne.Events.Event, set: [state: :cancelled])
+
+      view
+      |> form("#schedule-form", schedule: %{event_id: event.id})
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error", "That Event is no longer open. Choose another.")
+      assert has_element?(view, "#proposal-state", "Accepted")
+      refute_enqueued(worker: EmailWorker)
+    end
+
+    test "declines a Scheduled Proposal whose Talk was removed, and only that one", ctx do
+      %{conn: conn, author: author} = ctx
+      talk = talk_fixture(event_fixture())
+      linked = proposal_fixture(author, %{state: :scheduled, talk_id: talk.id})
+      removed = proposal_fixture(author, %{state: :scheduled})
+
+      {:ok, view, _html} = live(conn, ~p"/co-host/proposals/#{linked.id}")
+      refute has_element?(view, "#decline-proposal")
+
+      {:ok, view, _html} = live(conn, ~p"/co-host/proposals/#{removed.id}")
+      assert has_element?(view, "#decline-proposal")
+
+      view |> element("#decline-proposal") |> render_click()
+
+      assert has_element?(view, "#proposal-state", "Declined")
+      refute has_element?(view, "#schedule-proposal")
+    end
+
+    test "sends a Co-host revoked mid-session home on schedule", %{conn: conn, author: author} do
+      event = event_fixture()
+      proposal = proposal_fixture(author, %{state: :accepted})
+      {:ok, view, _html} = live(conn, ~p"/co-host/proposals/#{proposal.id}")
+
+      Repo.update_all(ElixirMelbourne.Accounts.Member, set: [co_host: false])
+
+      view
+      |> form("#schedule-form", schedule: %{event_id: event.id})
+      |> render_submit()
+
+      assert_redirect(view, ~p"/")
+      assert Repo.reload!(proposal).state == :accepted
     end
   end
 end
