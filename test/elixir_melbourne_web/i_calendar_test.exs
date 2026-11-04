@@ -186,8 +186,9 @@ defmodule ElixirMelbourneWeb.ICalendarTest do
     assert {:ok, _} =
              Events.update_event(co_host, event, %{
                "title" => "Renamed",
-               "starts_at_local" => "2026-12-01T18:00",
-               "ends_at_local" => "2026-12-01T21:00"
+               "date_local" => "2026-12-01",
+               "starts_time_local" => "18:00",
+               "ends_time_local" => "21:00"
              })
 
     [after_edit] = Events.list_calendar_events()

@@ -4,6 +4,7 @@ defmodule ElixirMelbourne.EventsFixtures do
   """
 
   alias ElixirMelbourne.Events.Event
+  alias ElixirMelbourne.Events.MelbourneTime
   alias ElixirMelbourne.Events.Rsvp
   alias ElixirMelbourne.Events.Speaker
   alias ElixirMelbourne.Events.Talk
@@ -21,7 +22,13 @@ defmodule ElixirMelbourne.EventsFixtures do
   end
 
   def event_fixture(attrs \\ %{}) do
-    starts_at = DateTime.add(DateTime.utc_now(:second), 7, :day)
+    {:ok, starts_at} =
+      DateTime.utc_now()
+      |> MelbourneTime.to_local()
+      |> DateTime.to_date()
+      |> Date.add(7)
+      |> NaiveDateTime.new!(~T[18:00:00])
+      |> MelbourneTime.to_utc()
 
     attrs =
       attrs

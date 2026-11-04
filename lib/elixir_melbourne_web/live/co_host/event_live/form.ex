@@ -35,7 +35,7 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Form do
   end
 
   defp apply_action(socket, :new, _params) do
-    event = %Event{}
+    event = %Event{starts_time_local: ~T[18:00:00], ends_time_local: ~T[20:30:00]}
 
     socket
     |> assign(:page_title, "New Event")
@@ -128,16 +128,9 @@ defmodule ElixirMelbourneWeb.CoHost.EventLive.Form do
             {slug_hint(@event, @form[:slug])}
           </p>
           <.input field={@form[:description]} type="textarea" label="Description" rows="8" />
-          <.input
-            field={@form[:starts_at_local]}
-            type="datetime-local"
-            label="Starts (Melbourne time)"
-          />
-          <.input
-            field={@form[:ends_at_local]}
-            type="datetime-local"
-            label="Ends (Melbourne time)"
-          />
+          <.input field={@form[:date_local]} type="date" label="Date" />
+          <.input field={@form[:starts_time_local]} type="time" label="Starts (Melbourne time)" />
+          <.input field={@form[:ends_time_local]} type="time" label="Ends (Melbourne time)" />
           <.input
             field={@form[:venue_id]}
             type="select"
